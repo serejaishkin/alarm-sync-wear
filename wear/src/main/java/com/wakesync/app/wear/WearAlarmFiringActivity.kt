@@ -97,14 +97,14 @@ class WearAlarmFiringActivity : ComponentActivity() {
         setContentView(root)
 
         activeSyncId = syncId
-        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finish()
+        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finishAndRemoveTask()
     }
 
     override fun onNewIntent(intent: android.content.Intent?) {
         super.onNewIntent(intent)
         if (intent == null) return
         setIntent(intent)
-        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finish()
+        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finishAndRemoveTask()
     }
 
     private fun stopFeedback() = WearAlarmFeedbackService.stop(this)
@@ -113,17 +113,39 @@ class WearAlarmFiringActivity : ComponentActivity() {
         stopFeedback()
         WearAlarmScheduler.scheduleSnooze(this, entry, entry.snoozeDurationMinutes)
         WakeSyncPeerController.sendMutation(this, "SNOOZE", entry.syncId, entry.alarmToken)
-        finish()
+        finishAndRemoveTask()
     }
 
     private fun dismiss(entry: WearAlarmListStore.Entry) {
         stopFeedback()
         WearAlarmScheduler.rescheduleAfterDismiss(this, entry)
         WakeSyncPeerController.sendMutation(this, "DISMISS", entry.syncId, entry.alarmToken)
-        finish()
+        finishAndRemoveTask()
+    }
+
+    private val closeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.getStringExtra(EXTRA_SYNC_ID) == syncId) finishAndRemoveTask()
+        }
+    }
+    private var closeReceiverRegistered = false
+
+    override fun onStart() {
+        super.onStart()
+        if (!closeReceiverRegistered) {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this, closeReceiver, android.content.IntentFilter(ACTION_CLOSE_FIRING),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            closeReceiverRegistered = true
+        }
     }
 
     override fun onDestroy() {
+        if (closeReceiverRegistered) {
+            runCatching { unregisterReceiver(closeReceiver) }
+            closeReceiverRegistered = false
+        }
         if (activeSyncId == syncId) activeSyncId = null
         super.onDestroy()
     }
@@ -132,6 +154,7 @@ class WearAlarmFiringActivity : ComponentActivity() {
         const val EXTRA_SYNC_ID = "syncId"
         const val ACTION_REMOTE_SNOOZE = "com.wakesync.app.wear.REMOTE_SNOOZE"
         const val ACTION_REMOTE_DISMISS = "com.wakesync.app.wear.REMOTE_DISMISS"
+        const val ACTION_CLOSE_FIRING = "com.wakesync.app.wear.CLOSE_FIRING"
         @Volatile var activeSyncId: String? = null
     }
 }

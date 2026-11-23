@@ -179,6 +179,15 @@ class WakeSyncMessageService : WearableListenerService() {
     }
 
     private fun notifyActiveFiringActivity(syncId: String, action: String) {
+        // Background activity starts can be silently blocked, so close the
+        // firing screen with an in-app broadcast it is registered for.
+        runCatching {
+            applicationContext.sendBroadcast(
+                Intent(WearAlarmFiringActivity.ACTION_CLOSE_FIRING)
+                    .setPackage(applicationContext.packageName)
+                    .putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+            )
+        }
         if (WearAlarmFiringActivity.activeSyncId != syncId) return
         val intent = Intent(applicationContext, WearAlarmFiringActivity::class.java).apply {
             this.action = action
