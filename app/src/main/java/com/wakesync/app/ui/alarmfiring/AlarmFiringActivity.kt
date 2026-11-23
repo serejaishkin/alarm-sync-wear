@@ -191,7 +191,7 @@ class AlarmFiringActivity : ComponentActivity() {
                 reasonCode = "UI_SNOOZE_START_FAILED_${e.javaClass.simpleName}"
             )
         }
-        finish()
+        finishAndRemoveTask()
     }
 
     private fun dismiss() {
@@ -222,7 +222,7 @@ class AlarmFiringActivity : ComponentActivity() {
                 reasonCode = "UI_DISMISS_START_FAILED_${e.javaClass.simpleName}"
             )
         }
-        finish()
+        finishAndRemoveTask()
     }
 
     private fun startFlashWake(durationSeconds: Int) {
@@ -243,7 +243,31 @@ class AlarmFiringActivity : ComponentActivity() {
         }
     }
 
+    private val finishReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            finishAndRemoveTask()
+        }
+    }
+    private var finishReceiverRegistered = false
+
+    override fun onStart() {
+        super.onStart()
+        if (!finishReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                finishReceiver,
+                android.content.IntentFilter(com.wakesync.app.service.AlarmService.ACTION_FIRING_FINISHED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            finishReceiverRegistered = true
+        }
+    }
+
     override fun onDestroy() {
+        if (finishReceiverRegistered) {
+            runCatching { unregisterReceiver(finishReceiver) }
+            finishReceiverRegistered = false
+        }
         flashWakeJob?.cancel()
         super.onDestroy()
     }

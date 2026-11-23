@@ -80,6 +80,7 @@ class AlarmService : Service() {
         const val ACTION_REMOTE_RINGING = "com.wakesync.app.REMOTE_RINGING"
         const val ACTION_SNOOZE = "com.wakesync.app.SNOOZE"
         const val ACTION_DISMISS = "com.wakesync.app.DISMISS"
+        const val ACTION_FIRING_FINISHED = "com.wakesync.app.FIRING_FINISHED"
         const val ACTION_SET_CHALLENGE_DUCKING =
             "com.wakesync.app.SET_CHALLENGE_DUCKING"
         const val EXTRA_CUSTOM_SNOOZE_MINUTES = "custom_snooze_minutes"
@@ -2136,6 +2137,11 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        // Ringing is over (dismiss/snooze from any source): tell the full-screen
+        // activity to close so it never lingers over the lock screen/home.
+        runCatching {
+            sendBroadcast(Intent(ACTION_FIRING_FINISHED).setPackage(packageName))
+        }
         autoSilenceJob?.cancel()
         backupSoundJob?.cancel()
         flashlightJob?.cancel()
