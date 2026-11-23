@@ -252,6 +252,12 @@ class AlarmFiringActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Stale screen (service already stopped/snoozed this alarm, or the process
+        // was recreated): nothing to ring or dismiss, so never linger on screen.
+        if (alarmId != -1L && com.wakesync.app.service.AlarmService.activeAlarmId != alarmId) {
+            finishAndRemoveTask()
+            return
+        }
         if (!finishReceiverRegistered) {
             ContextCompat.registerReceiver(
                 this,
