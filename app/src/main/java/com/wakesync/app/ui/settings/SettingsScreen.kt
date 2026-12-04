@@ -503,6 +503,26 @@ fun SettingsScreen(
                     enabled = languagePickerSupported,
                     onClick = { showLanguageDialog = true }
                 )
+                val settingsContext = androidx.compose.ui.platform.LocalContext.current
+                SettingsActionRow(
+                    label = stringResource(R.string.settings_watch_companion),
+                    value = "",
+                    supportingText = stringResource(R.string.settings_watch_companion_description),
+                    onClick = {
+                        val launch = listOf(
+                            "com.google.android.wearable.app",
+                            "com.samsung.android.app.watchmanager"
+                        ).firstNotNullOfOrNull { settingsContext.packageManager.getLaunchIntentForPackage(it) }
+                        if (launch != null) {
+                            runCatching { settingsContext.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        } else {
+                            android.widget.Toast.makeText(
+                                settingsContext, R.string.settings_watch_companion_missing,
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                )
                 SettingsActionRow(
                     label = stringResource(R.string.settings_clock_import),
                     value = "",

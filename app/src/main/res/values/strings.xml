@@ -2358,4 +2358,7 @@
     <string name="clock_import_add_row">Add another alarm</string>
     <string name="clock_import_create">Create alarms (%1$d)</string>
     <string name="clock_import_result">Created %1$d, skipped duplicates %2$d, failed %3$d</string>
+    <string name="settings_watch_companion">Watch companion app</string>
+    <string name="settings_watch_companion_description">Open Wear OS or Galaxy Wearable to check the watch connection and make sure notifications and background work are allowed for WakeSync.</string>
+    <string name="settings_watch_companion_missing">Wear OS / Galaxy Wearable app not found on this phone.</string>
 </resources>

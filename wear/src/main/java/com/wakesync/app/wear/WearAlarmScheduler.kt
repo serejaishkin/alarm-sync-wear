@@ -71,6 +71,36 @@ object WearAlarmScheduler {
         )
     }
 
+    private const val FIRED_PREFS = "wakesync_wear_fired"
+
+    /** Remember that a one-shot alarm already rang, so self-heal never revives it. */
+    fun markFired(context: Context, syncId: String) {
+        context.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE)
+            .edit().putLong(syncId, System.currentTimeMillis()).apply()
+    }
+
+    private fun isArmed(context: Context, syncId: String): Boolean {
+        val intent = Intent(context, WearAlarmReceiver::class.java).apply { action = ACTION_FIRE }
+        return PendingIntent.getBroadcast(
+            context, requestCode(syncId), intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) != null
+    }
+
+    /**
+     * Re-arms enabled alarms that lost their AlarmManager entry (OS/OEM cleaner,
+     * force-stop). Alarms that are still armed (including a running snooze, which
+     * shares the same slot) are left untouched; one-shots that already rang are skipped.
+     */
+    fun healMissing(context: Context, entries: List<WearAlarmListStore.Entry>) {
+        val fired = context.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE)
+        for (entry in entries) {
+            if (!entry.enabled || isArmed(context, entry.syncId)) continue
+            if (entry.repeatDays.isEmpty() && fired.getLong(entry.syncId, 0L) >= entry.updatedAt) continue
+            schedule(context, entry)
+        }
+    }
+
     fun cancel(context: Context, syncId: String) {
         val intent = Intent(context, WearAlarmReceiver::class.java).apply { action = ACTION_FIRE }
         val pi = PendingIntent.getBroadcast(

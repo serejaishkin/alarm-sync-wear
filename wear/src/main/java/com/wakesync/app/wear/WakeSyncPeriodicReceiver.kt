@@ -35,6 +35,10 @@ class WakeSyncPeriodicReceiver : BroadcastReceiver() {
         }
 
         private fun requestAndSchedule(context: Context) {
+            // Self-heal: every tick (15 min) and after boot/update re-arm all enabled
+            // alarms from the local store, so an alarm cleared by the OS, a force-stop
+            // or an OEM cleaner is restored even when the phone is out of reach.
+            runCatching { WearAlarmScheduler.healMissing(context, WearAlarmListStore.load(context)) }
             WakeSyncPeerController.requestSnapshot(context)
             schedule(context)
         }

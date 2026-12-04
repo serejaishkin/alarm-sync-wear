@@ -132,6 +132,7 @@ class WearAlarmFeedbackService : Service() {
     companion object {
         private const val CHANNEL_ID = "alarm_firing"
         private const val NOTIFICATION_ID = 710001
+        private const val CHANNEL_FALLBACK = "alarm_firing_fallback"
         const val ACTION_START = "com.wakesync.app.wear.START_FEEDBACK"
         const val ACTION_STOP = "com.wakesync.app.wear.STOP_FEEDBACK"
         const val EXTRA_SYNC_ID = "syncId"
@@ -146,6 +147,41 @@ class WearAlarmFeedbackService : Service() {
             }
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
             else context.startService(intent)
+        }
+
+        /** Last-resort alert when the foreground service cannot start. */
+        fun postFallbackNotification(context: android.content.Context, syncId: String, label: String) {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_FALLBACK, context.getString(R.string.wear_channel_name),
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC }
+                )
+            }
+            val open = PendingIntent.getActivity(
+                context, syncId.hashCode(),
+                Intent(context, WearAlarmFiringActivity::class.java).apply {
+                    putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            nm.notify(
+                NOTIFICATION_ID + 1,
+                NotificationCompat.Builder(context, CHANNEL_FALLBACK)
+                    .setSmallIcon(R.drawable.ic_alarm)
+                    .setContentTitle(context.getString(R.string.wear_notification_title))
+                    .setContentText(label.ifBlank { context.getString(R.string.wear_notification_text_default) })
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setFullScreenIntent(open, true)
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .build()
+            )
         }
 
         fun stop(context: android.content.Context) {

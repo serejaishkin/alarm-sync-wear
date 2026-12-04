@@ -80,6 +80,8 @@
 
     <!-- Manufacturer Battery Killer Detection + Spotify ringtone visibility (Android 11+) -->
     <queries>
+        <package android:name="com.google.android.wearable.app" />
+        <package android:name="com.samsung.android.app.watchmanager" />
         <package android:name="com.samsung.android.lool" />
         <package android:name="com.miui.securitycenter" />
         <package android:name="com.huawei.systemmanager" />

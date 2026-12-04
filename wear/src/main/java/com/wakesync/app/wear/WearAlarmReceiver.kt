@@ -32,19 +32,34 @@ class WearAlarmReceiver : BroadcastReceiver() {
         val expectedHour = intent.getIntExtra(WearAlarmScheduler.EXTRA_EXPECTED_HOUR, -1)
         val expectedMinute = intent.getIntExtra(WearAlarmScheduler.EXTRA_EXPECTED_MINUTE, -1)
         val now = ZonedDateTime.now()
-        if (expectedHour != -1 && expectedMinute != -1 &&
-            (now.hour != expectedHour || now.minute != expectedMinute)) {
-            Log.w(TAG, "Skipping fire for $syncId: expected ${String.format("%02d:%02d", expectedHour, expectedMinute)} " +
-                "local=${now.hour}:${now.minute} — timezone likely not applied yet, rescheduling.")
-            WearAlarmScheduler.schedule(context, entry)
-            return
+        if (expectedHour != -1 && expectedMinute != -1) {
+            // Compare with a tolerance: Doze/CPU wake-up can deliver an exact alarm
+            // seconds or minutes late (06:00 -> 06:01), and an exact-minute check
+            // would wrongly drop it. A wrong timezone is off by whole hours, so a
+            // 30-minute window still catches that case.
+            val nowMinutes = now.hour * 60 + now.minute
+            val expectedMinutes = expectedHour * 60 + expectedMinute
+            val diff = Math.floorMod(nowMinutes - expectedMinutes, 24 * 60)
+            val lateOrEarly = if (diff > 12 * 60) 24 * 60 - diff else diff
+            if (lateOrEarly > 30) {
+                Log.w(TAG, "Skipping fire for $syncId: expected ${String.format("%02d:%02d", expectedHour, expectedMinute)} " +
+                    "local=${now.hour}:${now.minute} — timezone likely not applied yet, rescheduling.")
+                WearAlarmScheduler.schedule(context, entry)
+                return
+            }
         }
 
         // Local first: the watch starts its own feedback immediately and does
         // not wait for Bluetooth/Wear Data Layer. If a peer is connected,
         // this event is mirrored to the phone in parallel.
-        WearAlarmFeedbackService.start(context, syncId, entry.label)
-        WakeSyncPeerController.sendMutation(context, "RINGING", syncId, null)
+        runCatching { WearAlarmFeedbackService.start(context, syncId, entry.label) }
+            .onFailure {
+                // Never lose the alarm because the foreground service was refused:
+                // fall back to a loud notification with a full-screen intent.
+                Log.e(TAG, "Feedback service start failed for syncId=$syncId", it)
+                runCatching { WearAlarmFeedbackService.postFallbackNotification(context, syncId, entry.label) }
+            }
+        runCatching { WakeSyncPeerController.sendMutation(context, "RINGING", syncId, null) }
 
         val firing = Intent(context, WearAlarmFiringActivity::class.java).apply {
             putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
@@ -60,6 +75,7 @@ class WearAlarmReceiver : BroadcastReceiver() {
 
         // Repeating alarms get their next occurrence immediately. Snooze owns
         // its own exact alarm and must not be replaced here.
+        if (entry.repeatDays.isEmpty()) WearAlarmScheduler.markFired(context, syncId)
         if (!WearAlarmScheduler.isSnooze(intent)) {
             WearAlarmScheduler.rescheduleAfterDismiss(context, entry)
         }
