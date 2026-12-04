@@ -2361,4 +2361,6 @@
     <string name="settings_watch_companion">Watch companion app</string>
     <string name="settings_watch_companion_description">Open Wear OS or Galaxy Wearable to check the watch connection and make sure notifications and background work are allowed for WakeSync.</string>
     <string name="settings_watch_companion_missing">Wear OS / Galaxy Wearable app not found on this phone.</string>
+    <string name="watch_disconnected">Watch not connected</string>
+    <string name="watch_status_unknown">Watch status unknown</string>
 </resources>

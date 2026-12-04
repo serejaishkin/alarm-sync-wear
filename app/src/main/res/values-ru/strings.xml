@@ -2244,4 +2244,6 @@
     <string name="settings_watch_companion">Приложение часов</string>
     <string name="settings_watch_companion_description">Откройте Wear OS или Galaxy Wearable, чтобы проверить связь с часами и убедиться, что уведомления и работа в фоне разрешены для WakeSync.</string>
     <string name="settings_watch_companion_missing">Приложение Wear OS / Galaxy Wearable на телефоне не найдено.</string>
+    <string name="watch_disconnected">Часы не на связи</string>
+    <string name="watch_status_unknown">Статус часов неизвестен</string>
 </resources>

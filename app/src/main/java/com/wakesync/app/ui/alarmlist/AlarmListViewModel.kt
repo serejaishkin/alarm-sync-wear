@@ -249,6 +249,19 @@ class AlarmListViewModel @Inject constructor(
 
     }
 
+    /** Real watch link state, re-polled every 10 s while the list is on screen. */
+    val watchLinkStatus: kotlinx.coroutines.flow.StateFlow<com.wakesync.app.sync.WatchLinkStatus> =
+        kotlinx.coroutines.flow.flow {
+            while (true) {
+                emit(syncCoordinator.watchLinkStatus())
+                kotlinx.coroutines.delay(10_000L)
+            }
+        }.stateIn(
+            viewModelScope,
+            kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000L),
+            com.wakesync.app.sync.WatchLinkStatus.UNKNOWN
+        )
+
     fun syncWithWatch() {
         viewModelScope.launch {
             syncCoordinator.syncNow()

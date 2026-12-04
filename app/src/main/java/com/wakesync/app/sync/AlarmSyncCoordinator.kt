@@ -91,6 +91,8 @@ class AlarmSyncCoordinator @Inject constructor(
             publishFullSnapshot(alarms)
         }
     }
+    suspend fun watchLinkStatus(): WatchLinkStatus = transportProvider.transport().watchLinkStatus()
+
     fun stop() { observationJob?.cancel(); observationJob = null }
 
     suspend fun registerWearCreatedAlarm(syncId: String, alarmId: Long, revision: Long, timestamp: Long, alarmToken: String?) {

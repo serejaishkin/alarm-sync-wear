@@ -2,9 +2,15 @@ package com.wakesync.app.sync
 
 import com.wakesync.app.data.model.Alarm
 
+/** Live link state to the watch, as reported by the transport. */
+enum class WatchLinkStatus { CONNECTED, DISCONNECTED, UNKNOWN }
+
 /** Transport-neutral boundary between sync logic and Phone <-> Watch transport. */
 interface AlarmSyncTransport {
     suspend fun send(envelope: AlarmSyncEnvelope): Result<Unit>
+
+    /** Whether a watch is reachable right now. UNKNOWN when the transport cannot tell. */
+    suspend fun watchLinkStatus(): WatchLinkStatus = WatchLinkStatus.UNKNOWN
 
     /** Ask the Wear peer to return its complete durable alarm state. */
     fun requestWatchSnapshot(): Result<Unit> = Result.success(Unit)

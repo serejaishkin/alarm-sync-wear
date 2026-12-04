@@ -161,6 +161,7 @@ fun AlarmListScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val watchStatus by viewModel.watchLinkStatus.collectAsStateWithLifecycle()
     var showTemplates by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
@@ -372,6 +373,7 @@ fun AlarmListScreen(
                         },
                         onCycleSort = viewModel::cycleSortOrder,
                         onSync = viewModel::syncWithWatch,
+                        watchStatus = watchStatus,
                     )
                 }
 
@@ -1069,6 +1071,7 @@ private fun AlarmHeader(
     sortLabel: String,
     onCycleSort: () -> Unit,
     onSync: () -> Unit,
+    watchStatus: com.wakesync.app.sync.WatchLinkStatus = com.wakesync.app.sync.WatchLinkStatus.UNKNOWN,
 ) {
     Column(
         modifier = Modifier
@@ -1109,15 +1112,26 @@ private fun AlarmHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                val statusColor = when (watchStatus) {
+                    com.wakesync.app.sync.WatchLinkStatus.CONNECTED -> DismissGreen
+                    com.wakesync.app.sync.WatchLinkStatus.DISCONNECTED -> MaterialTheme.colorScheme.error
+                    com.wakesync.app.sync.WatchLinkStatus.UNKNOWN -> TextMuted
+                }
                 Box(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(DismissGreen)
+                        .background(statusColor)
                 )
                 Text(
-                    text = stringResource(R.string.synced),
-                    color = DismissGreen,
+                    text = stringResource(
+                        when (watchStatus) {
+                            com.wakesync.app.sync.WatchLinkStatus.CONNECTED -> R.string.synced
+                            com.wakesync.app.sync.WatchLinkStatus.DISCONNECTED -> R.string.watch_disconnected
+                            com.wakesync.app.sync.WatchLinkStatus.UNKNOWN -> R.string.watch_status_unknown
+                        }
+                    ),
+                    color = statusColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )

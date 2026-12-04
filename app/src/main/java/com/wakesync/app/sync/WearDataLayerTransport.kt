@@ -121,6 +121,13 @@ class WearDataLayerTransport(context: Context) : AlarmSyncTransport {
         awaitPutDataItem(request.asPutDataRequest().setUrgent())
     }
 
+    override suspend fun watchLinkStatus(): WatchLinkStatus = try {
+        if (awaitConnectedNodes().isEmpty()) WatchLinkStatus.DISCONNECTED else WatchLinkStatus.CONNECTED
+    } catch (e: Exception) {
+        Log.w(TAG, "watchLinkStatus failed: ${e.message}")
+        WatchLinkStatus.UNKNOWN
+    }
+
     private suspend fun awaitConnectedNodes(): List<Node> = suspendCancellableCoroutine { c ->
         Wearable.getNodeClient(appContext).connectedNodes
             .addOnSuccessListener(OnSuccessListener { nodes -> if (c.isActive) c.resume(nodes) })
