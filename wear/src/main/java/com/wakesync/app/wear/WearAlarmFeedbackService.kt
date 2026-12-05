@@ -5,7 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.Ringtone
@@ -14,9 +13,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.wakesync.app.wear.WearAlarmStore
 
 /**
  * Owns alarm audio/haptics independently from the firing Activity.
@@ -26,8 +23,6 @@ class WearAlarmFeedbackService : Service() {
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
     private var syncId: String = ""
-    private var dndActive: Boolean = false
-    private var respectDndMode: Boolean = true
 
     override fun onCreate() {
         super.onCreate()
@@ -43,75 +38,17 @@ class WearAlarmFeedbackService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_MUTE_FEEDBACK -> {
-                // Physical button pressed: stop sound/vibration but keep the
-                // visual alarm notification on screen until the user taps
-                // Snooze or Dismiss.
-                stopFeedback()
-                return START_NOT_STICKY
-            }
             ACTION_START -> {
                 syncId = intent.getStringExtra(EXTRA_SYNC_ID).orEmpty()
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
-                dndActive = isDndActive()
-                respectDndMode = WearAlarmStore.load(this).respectDndMode
-
-                // 1. Show full-screen alarm notification directly via NotificationManager.
-                // On Wear OS, startForeground() shows a persistent "foreground service"
-                // notification in the ongoing section — it does NOT surface as a
-                // full-screen alert over the lock screen. Posting via notify() with
-                // setFullScreenIntent() is the correct path for Wear OS alarm alerts.
-                runCatching {
-                    val nm = getSystemService(NotificationManager::class.java)
-                    nm.notify(ALARM_NOTIFICATION_ID, buildNotification(label))
-                }
-
-                // 2. Start foreground with a separate minimal notification to satisfy
-                // Android's 5-second startForeground() requirement for foreground services.
-                startForeground(FOREGROUND_NOTIFICATION_ID, buildForegroundNotification())
-
+                startForeground(NOTIFICATION_ID, buildNotification(label))
                 startFeedback()
-                // The notification posted above carries setFullScreenIntent, which
-                // is the reliable path on Wear OS: the system surfaces it over the
-                // lock screen without being blocked by Background Activity Launch
-                // restrictions that would reject a direct startActivity() from a
-                // service context.
             }
         }
         return START_NOT_STICKY
     }
 
-    /** Builds a minimal foreground-service notification (keeps service alive, not shown as alarm alert). */
-    private fun buildForegroundNotification(): Notification {
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_alarm)
-            .setContentTitle(getString(R.string.wear_notification_title))
-            .setContentText(getString(R.string.wear_notification_text_default))
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .build()
-    }
-
-    /** Returns true when DND / "Театр" mode is active — alarm should show visual only, no sound/vibration. */
-    private fun isDndActive(): Boolean {
-        val nm = getSystemService(NotificationManager::class.java) ?: return false
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_NONE
-        } else {
-            false
-        }
-    }
-
-    /** True when sound/vibration should fire: DND not active, or user opted out of respecting DND. */
-    private fun shouldFeedback(): Boolean = !respectDndMode || !dndActive
-
     private fun startFeedback() {
-        if (!shouldFeedback()) {
-            Log.d(TAG, "DND respected — skipping ringtone and vibration")
-            return
-        }
         ringtone?.stop()
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -122,14 +59,26 @@ class WearAlarmFeedbackService : Service() {
                 .build()
             it.play()
         }
-        // Weak vibration pattern — gentle pulse rather than strong buzz.
-        vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 200, 150), 0))
+        vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 400), 0))
     }
 
     private fun stopFeedback() {
         ringtone?.stop()
         ringtone = null
         vibrator?.cancel()
+    }
+
+    private fun actionPendingIntent(action: String, requestOffset: Int): PendingIntent {
+        val actionIntent = Intent(this, WearAlarmReceiver::class.java).apply {
+            this.action = action
+            putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+        }
+        return PendingIntent.getBroadcast(
+            this,
+            syncId.hashCode() xor requestOffset,
+            actionIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun buildNotification(label: String): Notification {
@@ -149,24 +98,34 @@ class WearAlarmFeedbackService : Service() {
             .setContentText(label.ifBlank { getString(R.string.wear_notification_text_default) })
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .apply {
-                if (shouldFeedback()) {
-                    setDefaults(Notification.DEFAULT_VIBRATE)
-                }
-            }
-            .setOnlyAlertOnce(false)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
+            .addAction(
+                R.drawable.ic_alarm,
+                getString(R.string.wear_snooze_button,  syncDurationMinutes()),
+                actionPendingIntent(WearAlarmReceiver.ACTION_NOTIFICATION_SNOOZE, 1)
+            )
+            .addAction(
+                R.drawable.ic_alarm,
+                getString(R.string.wear_dismiss),
+                actionPendingIntent(WearAlarmReceiver.ACTION_NOTIFICATION_DISMISS, 2)
+            )
             .setOngoing(true)
+            .setSilent(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
+
+    private fun syncDurationMinutes(): Int =
+        WearAlarmListStore.load(this).firstOrNull { it.syncId == syncId }?.snoozeDurationMinutes ?: 10
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, getString(R.string.wear_channel_name), NotificationManager.IMPORTANCE_HIGH).apply {
+                    setSound(null, null)
+                    enableVibration(false)
                     description = getString(R.string.wear_channel_description)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
@@ -183,15 +142,12 @@ class WearAlarmFeedbackService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "alarm_firing"
-        private const val ALARM_NOTIFICATION_ID = 710001
-        private const val FOREGROUND_NOTIFICATION_ID = 710002
+        private const val NOTIFICATION_ID = 710001
         private const val CHANNEL_FALLBACK = "alarm_firing_fallback"
         const val ACTION_START = "com.wakesync.app.wear.START_FEEDBACK"
         const val ACTION_STOP = "com.wakesync.app.wear.STOP_FEEDBACK"
-        const val ACTION_MUTE_FEEDBACK = "com.wakesync.app.wear.MUTE_FEEDBACK"
         const val EXTRA_SYNC_ID = "syncId"
         const val EXTRA_LABEL = "label"
-        private const val TAG = "WakeSyncWatch"
 
         fun start(context: android.content.Context, syncId: String, label: String) {
             val intent = Intent(context, WearAlarmFeedbackService::class.java).apply {
@@ -206,13 +162,6 @@ class WearAlarmFeedbackService : Service() {
         /** Last-resort alert when the foreground service cannot start. */
         fun postFallbackNotification(context: android.content.Context, syncId: String, label: String) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
-            val dndActive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_NONE
-            } else {
-                false
-            }
-            val respectDndMode = WearAlarmStore.load(context).respectDndMode
-            val shouldFeedback = !respectDndMode || !dndActive
             if (Build.VERSION.SDK_INT >= 26) {
                 nm.createNotificationChannel(
                     NotificationChannel(
@@ -229,35 +178,43 @@ class WearAlarmFeedbackService : Service() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val snoozeMinutes = WearAlarmListStore.load(context)\n                .firstOrNull { it.syncId == syncId }?.snoozeDurationMinutes ?: 10\n            val snooze = PendingIntent.getBroadcast(\n                context, syncId.hashCode() xor 1,
+                Intent(context, WearAlarmReceiver::class.java).apply {
+                    action = WearAlarmReceiver.ACTION_NOTIFICATION_SNOOZE
+                    putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val dismiss = PendingIntent.getBroadcast(
+                context, syncId.hashCode() xor 2,
+                Intent(context, WearAlarmReceiver::class.java).apply {
+                    action = WearAlarmReceiver.ACTION_NOTIFICATION_DISMISS
+                    putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             nm.notify(
-                ALARM_NOTIFICATION_ID + 1,
+                NOTIFICATION_ID + 1,
                 NotificationCompat.Builder(context, CHANNEL_FALLBACK)
                     .setSmallIcon(R.drawable.ic_alarm)
                     .setContentTitle(context.getString(R.string.wear_notification_title))
                     .setContentText(label.ifBlank { context.getString(R.string.wear_notification_text_default) })
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setPriority(NotificationCompat.PRIORITY_MAX)
-                    .apply {
-                        if (shouldFeedback) {
-                            setDefaults(Notification.DEFAULT_VIBRATE)
-                        }
-                    }
-                    .setOnlyAlertOnce(false)
                     .setFullScreenIntent(open, true)
                     .setContentIntent(open)
-                    .setAutoCancel(true)
+                    .addAction(R.drawable.ic_alarm, context.getString(R.string.wear_snooze_button, snoozeMinutes), snooze)
+                    .addAction(R.drawable.ic_alarm, context.getString(R.string.wear_dismiss), dismiss)
+                    .setAutoCancel(false)
+                    .setOngoing(true)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .build()
             )
         }
 
         fun stop(context: android.content.Context) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID + 1)
             context.startService(Intent(context, WearAlarmFeedbackService::class.java).apply { action = ACTION_STOP })
-        }
-
-        /** Stop sound/vibration only — keeps the visual alarm notification on screen. */
-        fun mute(context: android.content.Context) {
-            context.startService(Intent(context, WearAlarmFeedbackService::class.java).apply { action = ACTION_MUTE_FEEDBACK })
         }
     }
 }
