@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -20,7 +19,7 @@ class WearAlarmFiringActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(\n            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or\n                WindowManager.LayoutParams.FLAG_FULLSCREEN\n        )
         if (android.os.Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -97,40 +96,15 @@ class WearAlarmFiringActivity : ComponentActivity() {
         root.addView(btnRow)
         setContentView(root)
 
-        // Persist the active sync id so it survives process death while the
-        // alarm is firing (replaces the old @Volatile static field).
-        getSharedPreferences(FIRING_PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_ACTIVE_SYNC_ID, syncId)
-            .apply()
-        val remoteAction = intent.getStringExtra(EXTRA_REMOTE_ACTION)
-        val action = intent.action.orEmpty()
-        if (action == ACTION_REMOTE_SNOOZE || action == ACTION_REMOTE_DISMISS
-            || ACTION_REMOTE_SNOOZE == remoteAction || ACTION_REMOTE_DISMISS == remoteAction) {
-            val entry = WearAlarmListStore.load(this).firstOrNull { it.syncId == syncId } ?: return
-            handleRemoteAction(if (remoteAction?.isNotBlank() == true) remoteAction!! else action, entry)
-            return
-        }
-    }
-
-    private fun handleRemoteAction(action: String, entry: WearAlarmListStore.Entry) {
-        when (action) {
-            ACTION_REMOTE_SNOOZE -> snooze(entry)
-            ACTION_REMOTE_DISMISS -> dismiss(entry)
-        }
-        finishAndRemoveTask()
+        activeSyncId = syncId
+        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finishAndRemoveTask()
     }
 
     override fun onNewIntent(intent: android.content.Intent?) {
         super.onNewIntent(intent)
         if (intent == null) return
         setIntent(intent)
-        val remoteAction = intent.getStringExtra(EXTRA_REMOTE_ACTION)
-        val action = intent.action.orEmpty()
-        if (action == ACTION_REMOTE_SNOOZE || action == ACTION_REMOTE_DISMISS
-            || ACTION_REMOTE_SNOOZE == remoteAction || ACTION_REMOTE_DISMISS == remoteAction) {
-            val entry = WearAlarmListStore.load(this).firstOrNull { it.syncId == syncId } ?: return
-            handleRemoteAction(if (remoteAction?.isNotBlank() == true) remoteAction!! else action, entry)
-        }
+        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finishAndRemoveTask()
     }
 
     private fun stopFeedback() = WearAlarmFeedbackService.stop(this)
@@ -172,39 +146,16 @@ class WearAlarmFiringActivity : ComponentActivity() {
             runCatching { unregisterReceiver(closeReceiver) }
             closeReceiverRegistered = false
         }
-        // Clear the persisted active sync id now that the firing activity is gone.
-        getSharedPreferences(FIRING_PREFS, Context.MODE_PRIVATE).edit()
-            .remove(KEY_ACTIVE_SYNC_ID)
-            .apply()
+        if (activeSyncId == syncId) activeSyncId = null
         super.onDestroy()
     }
 
-    /** Physical button press on the watch mutes sound/vibration but keeps the visual alarm on screen. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_POWER,
-            KeyEvent.KEYCODE_BACK,
-            KeyEvent.KEYCODE_VOLUME_UP,
-            KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                WearAlarmFeedbackService.mute(this)
-                return true
-            }
-        }
-        return super.onKeyDown(keyCode, event)
-    }
-
-    /** Reads the currently-firing alarm's sync id from SharedPreferences, if any. */
-    fun activeSyncId(): String? =
-        getSharedPreferences(FIRING_PREFS, Context.MODE_PRIVATE).getString(KEY_ACTIVE_SYNC_ID, null)
-
     companion object {
         const val EXTRA_SYNC_ID = "syncId"
-        const val EXTRA_REMOTE_ACTION = "remote_action"
         const val ACTION_REMOTE_SNOOZE = "com.wakesync.app.wear.REMOTE_SNOOZE"
         const val ACTION_REMOTE_DISMISS = "com.wakesync.app.wear.REMOTE_DISMISS"
         const val ACTION_CLOSE_FIRING = "com.wakesync.app.wear.CLOSE_FIRING"
-        private const val FIRING_PREFS = "wakesync_wear_firing"
-        private const val KEY_ACTIVE_SYNC_ID = "active_sync_id"
+        @Volatile var activeSyncId: String? = null
     }
 }
 
