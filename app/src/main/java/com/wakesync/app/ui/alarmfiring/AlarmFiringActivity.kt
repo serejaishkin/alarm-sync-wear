@@ -46,6 +46,8 @@ class AlarmFiringActivity : ComponentActivity() {
     private var scheduledAt: Long = 0L
     private var fireId: String = ""
     private var flashWakeJob: kotlinx.coroutines.Job? = null
+    // Prevent rapid repeated taps from dispatching multiple snooze commands.
+    private var snoozeRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -160,6 +162,8 @@ class AlarmFiringActivity : ComponentActivity() {
     }
 
     private fun snooze(customMinutes: Int? = null, snoozeAtMillis: Long? = null) {
+        if (snoozeRequested) return
+        snoozeRequested = true
         lifecycleScope.launch(Dispatchers.IO) {
             alarmSyncCoordinator.notifyWearAction(alarmId, AlarmSyncOperation.SNOOZE)
                 .onFailure { android.util.Log.w("AlarmFiringActivity", "Failed to mirror snooze to Wear", it) }
