@@ -252,11 +252,14 @@ class AlarmFiringActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Stale screen (service already stopped/snoozed this alarm, or the process
-        // was recreated): nothing to ring or dismiss, so never linger on screen.
-        if (alarmId != -1L && com.wakesync.app.service.AlarmService.activeAlarmId != alarmId) {
-            finishAndRemoveTask()
-            return
+        // Collect finish signal from ViewModel: alarm row disappeared between
+        // schedule and fire, stale screen, etc. This replaces the previous
+        // onStart() guard that immediately finished when AlarmService.activeAlarmId
+        // didn't match — that caused a race where the activity closed on the
+        // second fire because activeAlarmId hadn't been set yet (or had been
+        // cleared after a prior dismiss/snooze).
+        lifecycleScope.launch {
+            viewModel.finishEvents.collect { finishAndRemoveTask() }
         }
         if (!finishReceiverRegistered) {
             ContextCompat.registerReceiver(
