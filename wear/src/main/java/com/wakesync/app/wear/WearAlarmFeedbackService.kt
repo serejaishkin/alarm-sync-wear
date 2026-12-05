@@ -34,6 +34,7 @@ class WearAlarmFeedbackService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 stopFeedback()
+                getSystemService(NotificationManager::class.java)?.cancel(ALARM_NOTIFICATION_ID)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -41,7 +42,13 @@ class WearAlarmFeedbackService : Service() {
             ACTION_START -> {
                 syncId = intent.getStringExtra(EXTRA_SYNC_ID).orEmpty()
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
-                startForeground(NOTIFICATION_ID, buildNotification(label))
+                // Keep the service alive with a quiet FGS notification. The actual
+                // alarm alert must be a separate HIGH-importance notification:
+                // some Wear OS builds do not launch full-screen activities from
+                // the notification used to satisfy startForeground().
+                startForeground(NOTIFICATION_ID, buildForegroundNotification())
+                getSystemService(NotificationManager::class.java)
+                    ?.notify(ALARM_NOTIFICATION_ID, buildNotification(label))
                 startFeedback()
             }
         }
@@ -50,7 +57,7 @@ class WearAlarmFeedbackService : Service() {
 
     /** Builds a minimal foreground-service notification (keeps service alive, not shown as alarm alert). */
     private fun buildForegroundNotification(): Notification {
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder(this, FOREGROUND_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(getString(R.string.wear_notification_title))
             .setContentText(getString(R.string.wear_notification_text_default))
@@ -137,7 +144,7 @@ class WearAlarmFeedbackService : Service() {
                 actionPendingIntent(WearAlarmReceiver.ACTION_NOTIFICATION_DISMISS, 2)
             )
             .setOngoing(true)
-            .setSilent(true)
+            .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
@@ -156,6 +163,14 @@ class WearAlarmFeedbackService : Service() {
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
             )
+            manager.createNotificationChannel(
+                NotificationChannel(FOREGROUND_CHANNEL_ID, getString(R.string.wear_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    description = getString(R.string.wear_channel_description)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
         }
     }
 
@@ -168,7 +183,10 @@ class WearAlarmFeedbackService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "alarm_firing"
+        private const val FOREGROUND_CHANNEL_ID = "alarm_firing_foreground"
         private const val NOTIFICATION_ID = 710001
+        private const val ALARM_NOTIFICATION_ID = 710002
+        private const val FALLBACK_NOTIFICATION_ID = 710003
         private const val CHANNEL_FALLBACK = "alarm_firing_fallback"
         const val ACTION_START = "com.wakesync.app.wear.START_FEEDBACK"
         const val ACTION_STOP = "com.wakesync.app.wear.STOP_FEEDBACK"
@@ -223,7 +241,7 @@ class WearAlarmFeedbackService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             nm.notify(
-                NOTIFICATION_ID + 1,
+                FALLBACK_NOTIFICATION_ID,
                 NotificationCompat.Builder(context, CHANNEL_FALLBACK)
                     .setSmallIcon(R.drawable.ic_alarm)
                     .setContentTitle(context.getString(R.string.wear_notification_title))
@@ -242,7 +260,10 @@ class WearAlarmFeedbackService : Service() {
         }
 
         fun stop(context: android.content.Context) {
-            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID + 1)
+            context.getSystemService(NotificationManager::class.java)?.apply {
+                cancel(ALARM_NOTIFICATION_ID)
+                cancel(FALLBACK_NOTIFICATION_ID)
+            }
             context.startService(Intent(context, WearAlarmFeedbackService::class.java).apply { action = ACTION_STOP })
         }
     }
