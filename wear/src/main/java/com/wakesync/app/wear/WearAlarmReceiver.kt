@@ -11,8 +11,11 @@ class WearAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                WearAlarmListStore.load(context).forEach { WearAlarmScheduler.schedule(context, it) }
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIMEZONE_CHANGED -> {
+                WearAlarmListStore.load(context).forEach { entry ->
+                    if (entry.enabled) WearAlarmScheduler.schedule(context, entry)
+                }
                 return
             }
             WearAlarmScheduler.ACTION -> Unit
@@ -61,10 +64,10 @@ class WearAlarmReceiver : BroadcastReceiver() {
             }
         runCatching { WakeSyncPeerController.sendMutation(context, "RINGING", syncId, null) }
 
-        // Repeating alarms get their next occurrence immediately. Snooze owns
-        // its own exact alarm and must not be replaced here.
+        // Repeating alarms get their next occurrence immediately. Even after a
+        // snooze fires, a repeating alarm must be re-scheduled for its next day.
         if (entry.repeatDays.isEmpty()) WearAlarmScheduler.markFired(context, syncId)
-        if (!WearAlarmScheduler.isSnooze(intent)) {
+        if (entry.repeatDays.isNotEmpty() || WearAlarmScheduler.isSnooze(intent)) {
             WearAlarmScheduler.rescheduleAfterDismiss(context, entry)
         }
 

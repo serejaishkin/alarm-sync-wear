@@ -101,9 +101,22 @@ object WakeSyncPeerController {
     }
 
     private fun sendRawMessage(context: Context, path: String, payload: ByteArray) {
-        Wearable.getNodeClient(context.applicationContext).connectedNodes.addOnSuccessListener { nodes ->
-            nodes.forEach { node -> Wearable.getMessageClient(context.applicationContext).sendMessage(node.id, path, payload) }
-        }
+        Wearable.getNodeClient(context.applicationContext).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    Log.w(TAG, "sendRawMessage: no connected nodes for $path")
+                }
+                nodes.forEach { node ->
+                    Wearable.getMessageClient(context.applicationContext)
+                        .sendMessage(node.id, path, payload)
+                        .addOnFailureListener { e ->
+                            Log.w(TAG, "sendRawMessage failed for node=$node path=$path: ${e.message}")
+                        }
+                }
+            }
+            .addOnFailureListener { e ->
+                Log.w(TAG, "sendRawMessage: failed to list connected nodes for $path: ${e.message}")
+            }
     }
 
     private fun deviceId(context: Context): String = context.getSharedPreferences("wakesync_identity", Context.MODE_PRIVATE)

@@ -97,14 +97,35 @@ class WearAlarmFiringActivity : ComponentActivity() {
         setContentView(root)
 
         activeSyncId = syncId
-        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finishAndRemoveTask()
+        val remoteAction = intent.getStringExtra(EXTRA_REMOTE_ACTION)
+        val action = intent.action.orEmpty()
+        if (action == ACTION_REMOTE_SNOOZE || action == ACTION_REMOTE_DISMISS
+            || remoteAction == ACTION_REMOTE_SNOOZE || remoteAction == ACTION_REMOTE_DISMISS) {
+            val entry = WearAlarmListStore.load(this).firstOrNull { it.syncId == syncId } ?: return
+            handleRemoteAction(if (remoteAction.isNotBlank()) remoteAction else action, entry)
+            return
+        }
+    }
+
+    private fun handleRemoteAction(action: String, entry: WearAlarmListStore.Entry) {
+        when (action) {
+            ACTION_REMOTE_SNOOZE -> snooze(entry)
+            ACTION_REMOTE_DISMISS -> dismiss(entry)
+        }
+        finishAndRemoveTask()
     }
 
     override fun onNewIntent(intent: android.content.Intent?) {
         super.onNewIntent(intent)
         if (intent == null) return
         setIntent(intent)
-        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finishAndRemoveTask()
+        val remoteAction = intent.getStringExtra(EXTRA_REMOTE_ACTION)
+        val action = intent.action.orEmpty()
+        if (action == ACTION_REMOTE_SNOOZE || action == ACTION_REMOTE_DISMISS
+            || remoteAction == ACTION_REMOTE_SNOOZE || remoteAction == ACTION_REMOTE_DISMISS) {
+            val entry = WearAlarmListStore.load(this).firstOrNull { it.syncId == syncId } ?: return
+            handleRemoteAction(if (remoteAction.isNotBlank()) remoteAction else action, entry)
+        }
     }
 
     private fun stopFeedback() = WearAlarmFeedbackService.stop(this)
@@ -152,6 +173,7 @@ class WearAlarmFiringActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SYNC_ID = "syncId"
+        const val EXTRA_REMOTE_ACTION = "remote_action"
         const val ACTION_REMOTE_SNOOZE = "com.wakesync.app.wear.REMOTE_SNOOZE"
         const val ACTION_REMOTE_DISMISS = "com.wakesync.app.wear.REMOTE_DISMISS"
         const val ACTION_CLOSE_FIRING = "com.wakesync.app.wear.CLOSE_FIRING"

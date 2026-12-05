@@ -151,18 +151,11 @@ class WakeSyncMessageService : WearableListenerService() {
         }
         when (operation) {
             "RINGING" -> if (current.enabled) {
+                // WearAlarmFeedbackService.posts a notification with setFullScreenIntent;
+                // the system surfaces it over the lock screen. Direct startActivity()
+                // from a service is blocked by Background Activity Launch on Wear OS.
                 WearAlarmFeedbackService.start(applicationContext, syncId, current.label)
-                val firing = Intent(applicationContext, WearAlarmFiringActivity::class.java).apply {
-                    putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    )
-                }
-                runCatching { applicationContext.startActivity(firing) }
-                    .onFailure { Log.e(TAG, "Failed to open remote firing screen for syncId=$syncId", it) }
+            }
             }
             "SNOOZE" -> {
                 WearAlarmFeedbackService.stop(applicationContext)
@@ -179,22 +172,16 @@ class WakeSyncMessageService : WearableListenerService() {
     }
 
     private fun notifyActiveFiringActivity(syncId: String, action: String) {
-        // Background activity starts can be silently blocked, so close the
-        // firing screen with an in-app broadcast it is registered for.
+        // Background activity starts are silently blocked on Wear OS, so the
+        // firing screen is closed/updated via an in-app broadcast it registered.
         runCatching {
             applicationContext.sendBroadcast(
                 Intent(WearAlarmFiringActivity.ACTION_CLOSE_FIRING)
                     .setPackage(applicationContext.packageName)
                     .putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+                    .putExtra(WearAlarmFiringActivity.EXTRA_REMOTE_ACTION, action)
             )
         }
-        if (WearAlarmFiringActivity.activeSyncId != syncId) return
-        val intent = Intent(applicationContext, WearAlarmFiringActivity::class.java).apply {
-            this.action = action
-            putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        runCatching { applicationContext.startActivity(intent) }
     }
 
     private fun requestUiRefresh() {
