@@ -38,6 +38,15 @@
     <string name="wear_save">Сохранить</string>
     <string name="wear_vibration_on">Вибрация: ВКЛ</string>
     <string name="wear_vibration_off">Вибрация: ВЫКЛ</string>
+    <string name="wear_vibration_pattern">Узор вибрации</string>
+    <string name="wear_pattern_default">По умолчанию</string>
+    <string name="wear_pattern_gentle">Мягкая</string>
+    <string name="wear_pattern_heartbeat">Сердцебиение</string>
+    <string name="wear_pattern_escalating">Нарастание</string>
+    <string name="wear_pattern_sos">SOS</string>
+    <string name="wear_ringtone">Мелодия</string>
+    <string name="wear_ringtone_pick">Выбрать мелодию</string>
+    <string name="wear_ringtone_default">По умолчанию</string>
     <string name="wear_alarm_saved">Будильник сохранён</string>
     <string name="wear_alarm_updated">Будильник обновлён</string>
     <string name="wear_syncing">Синхронизация…</string>

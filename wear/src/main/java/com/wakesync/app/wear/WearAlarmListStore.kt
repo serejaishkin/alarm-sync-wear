@@ -16,7 +16,9 @@ object WearAlarmListStore {
         val snoozeDurationMinutes: Int = 10, val vibrationEnabled: Boolean = true,
         val volume: Int = 100, val revision: Long, val updatedAt: Long,
         val alarmToken: String, val source: String = SOURCE_WATCH,
-        val originDeviceId: String = ""
+        val originDeviceId: String = "",
+        val vibrationPattern: String = "default",
+        val ringtoneUri: String = ""
     )
 
     data class Tombstone(
@@ -52,7 +54,9 @@ object WearAlarmListStore {
                         updatedAt = o.optLong("updatedAt"),
                         alarmToken = o.optString("alarmToken"),
                         source = o.optString("source", SOURCE_WATCH),
-                        originDeviceId = o.optString("originDeviceId")
+                        originDeviceId = o.optString("originDeviceId"),
+                        vibrationPattern = o.optString("vibrationPattern", "default"),
+                        ringtoneUri = o.optString("ringtoneUri", "")
                     ))
                 }
             }
@@ -84,7 +88,9 @@ object WearAlarmListStore {
                 .put("updatedAt", e.updatedAt)
                 .put("alarmToken", e.alarmToken)
                 .put("source", e.source)
-                .put("originDeviceId", e.originDeviceId))
+                .put("originDeviceId", e.originDeviceId)
+                .put("vibrationPattern", e.vibrationPattern)
+                .put("ringtoneUri", e.ringtoneUri))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY_ALARMS, array.toString()) }
     }

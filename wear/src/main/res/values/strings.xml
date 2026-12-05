@@ -38,6 +38,15 @@
     <string name="wear_save">Save</string>
     <string name="wear_vibration_on">Vibration: ON</string>
     <string name="wear_vibration_off">Vibration: OFF</string>
+    <string name="wear_vibration_pattern">Vibration pattern</string>
+    <string name="wear_pattern_default">Default</string>
+    <string name="wear_pattern_gentle">Gentle</string>
+    <string name="wear_pattern_heartbeat">Heartbeat</string>
+    <string name="wear_pattern_escalating">Escalating</string>
+    <string name="wear_pattern_sos">SOS</string>
+    <string name="wear_ringtone">Ringtone</string>
+    <string name="wear_ringtone_pick">Pick ringtone</string>
+    <string name="wear_ringtone_default">Default</string>
     <string name="wear_alarm_saved">Alarm saved</string>
     <string name="wear_alarm_updated">Alarm updated</string>
     <string name="wear_syncing">Syncing…</string>

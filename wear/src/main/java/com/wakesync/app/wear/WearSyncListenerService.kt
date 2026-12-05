@@ -3,23 +3,37 @@ package com.wakesync.app.wear
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
+import androidx.core.content.edit
 import androidx.wear.tiles.TileService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
-import android.util.Log
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
+import org.json.JSONArray
 import org.json.JSONObject
 
-/** Receives persistent phone-side alarm state through DataClient. */
-class WakeSyncMessageService : WearableListenerService() {
+/**
+ * Unified WearableListenerService for Wear OS sync.
+ *
+ * Merges WearAlarmDataListenerService and WakeSyncMessageService into a single
+ * service to avoid duplicate mutation processing on /wakesync/alarm/state/.
+ * Both legacy services listened on the same Data Layer path, which risked
+ * applying the same alarm mutation twice.
+ *
+ * Handles:
+ *   - MessageClient: snapshot requests (phone <-> watch) and alarm mutations
+ *   - DataClient: persistent state changes (/alarms/next, /wakesync/next_alarm,
+ *     /wakesync/alarm/state/*)
+ */
+class WearSyncListenerService : WearableListenerService() {
 
     override fun onCreate() {
         super.onCreate()
-        // Log connected nodes on watch side too
+        Log.i(TAG, "Wear sync listener started")
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 if (nodes.isEmpty()) {
@@ -35,38 +49,73 @@ class WakeSyncMessageService : WearableListenerService() {
             }
     }
 
-    override fun onDataChanged(dataEvents: DataEventBuffer) {
-        Log.d(TAG, "onDataChanged: received ${dataEvents.count} events")
-        for (event in dataEvents) {
-            if (event.type != DataEvent.TYPE_CHANGED) continue
-            val path = event.dataItem.uri.path.orEmpty()
-            Log.d(TAG, "Data event path: $path")
-            if (!path.startsWith(PATH_ALARM_STATE_PREFIX)) continue
-            val dataMap = runCatching { DataMapItem.fromDataItem(event.dataItem).dataMap }.getOrNull() ?: continue
-            val encoded = dataMap.getString(KEY_MUTATION).orEmpty()
-            if (encoded.isBlank()) continue
-            Log.d(TAG, "Applying mutation: ${encoded.take(200)}")
-            applyPersistentMutation(encoded)
+    override fun onMessageReceived(messageEvent: MessageEvent) {
+        when (messageEvent.path) {
+            WakeSyncPeerController.PATH_REQUEST_WATCH_SNAPSHOT,
+            WakeSyncPeerController.PATH_REQUEST_SNAPSHOT -> WakeSyncPeerController.sendWatchSnapshot(applicationContext)
+            WakeSyncPeerController.PATH_MUTATION -> applyPersistentMutation(String(messageEvent.data, Charsets.UTF_8))
+            else -> Log.d(TAG, "onMessageReceived: unhandled path=${messageEvent.path}")
         }
     }
 
-    /** MessageClient remains the low-latency path for alarm mutations. */
-    override fun onMessageReceived(messageEvent: MessageEvent) {
-        Log.d(TAG, "onMessageReceived: path=${messageEvent.path}")
-        if (messageEvent.path != PATH_MUTATION) return
-        applyPersistentMutation(String(messageEvent.data, Charsets.UTF_8))
+    override fun onDataChanged(dataEvents: DataEventBuffer) {
+        Log.d(TAG, "onDataChanged: received ${dataEvents.count} events")
+        var changed = false
+        dataEvents.forEach { event ->
+            if (event.type != DataEvent.TYPE_CHANGED) return@forEach
+            val path = event.dataItem.uri.path.orEmpty()
+            Log.d(TAG, "Data event path: $path")
+            val dataMap = runCatching { DataMapItem.fromDataItem(event.dataItem).dataMap }.getOrNull() ?: return@forEach
+            when {
+                path == WearAlarmData.PATH_NEXT_ALARM || path == WearAlarmData.PATH_LEGACY_NEXT_ALARM -> {
+                    // Snapshot from phone: recovery hint only, not an authoritative delete list.
+                    // Deletions must arrive as explicit DELETE mutations.
+                    WearAlarmStore.save(applicationContext, WearAlarmStore.fromDataMap(dataMap))
+                    val rawList = dataMap.getString(WearAlarmData.KEY_ALARM_LIST).orEmpty()
+                    if (rawList.isNotBlank()) {
+                        parseAlarmList(rawList).forEach { incoming ->
+                            val current = WearAlarmListStore.load(applicationContext).firstOrNull { it.syncId == incoming.syncId }
+                            val tombstone = WearAlarmListStore.tombstones(applicationContext).firstOrNull { it.syncId == incoming.syncId }
+                            if (tombstone != null && compareVersion(incoming.revision, incoming.updatedAt, incoming.source, incoming.originDeviceId, tombstone) <= 0) {
+                                return@forEach
+                            }
+                            if (current == null || compareVersion(incoming, current) > 0) {
+                                WearAlarmListStore.upsert(applicationContext, incoming)
+                            }
+                        }
+                    }
+                    changed = true
+                }
+                path.startsWith(WakeSyncPeerController.PATH_ALARM_STATE + "/") -> {
+                    val raw = dataMap.getString(WakeSyncPeerController.KEY_MUTATION).orEmpty()
+                    if (raw.isBlank()) return@forEach
+                    if (applyPersistentMutation(raw)) changed = true
+                }
+            }
+        }
+        if (changed) {
+            TileService.getUpdater(applicationContext).requestUpdate(NextAlarmTileService::class.java)
+            ComplicationDataSourceUpdateRequester.create(
+                applicationContext,
+                ComponentName(applicationContext, NextAlarmComplicationDataSourceService::class.java)
+            ).requestUpdateAll()
+        }
     }
 
-    private fun applyPersistentMutation(raw: String) {
+    /**
+     * Applies a single persistent alarm mutation received from the phone.
+     * Returns true if any local state changed.
+     */
+    private fun applyPersistentMutation(raw: String): Boolean {
         val payload = runCatching { JSONObject(raw) }.getOrElse {
             Log.w(TAG, "applyPersistentMutation: invalid JSON: ${raw.take(100)}")
-            return
+            return false
         }
         val operation = payload.optString("operation")
         val syncId = payload.optString("syncId")
         if (syncId.isBlank()) {
             Log.w(TAG, "applyPersistentMutation: blank syncId")
-            return
+            return false
         }
 
         val incomingRevision = payload.optLong("revision", 0L)
@@ -74,17 +123,18 @@ class WakeSyncMessageService : WearableListenerService() {
         val currentRevision = WearAlarmListStore.revisionFor(applicationContext, syncId)
         val currentTimestamp = WearAlarmListStore.timestampFor(applicationContext, syncId)
         Log.i(TAG, "applyPersistentMutation: op=$operation syncId=$syncId incomingRev=$incomingRevision incomingTs=$incomingTimestamp currentRev=$currentRevision currentTs=$currentTimestamp")
-        // These are transient firing commands, not schedule state. A newer
-        // CREATE/UPDATE may legitimately have a higher timestamp/revision,
-        // but must never suppress a real-time ring or user action.
+
+        // Transient firing commands are not schedule state — apply them directly.
         if (operation == "RINGING" || operation == "SNOOZE" || operation == "DISMISS") {
             applyTransientAction(syncId, operation)
-            return
+            return true
         }
+
+        // Version gate: drop stale mutations that are older than what we already have.
         if (incomingTimestamp < currentTimestamp ||
             incomingTimestamp == currentTimestamp && incomingRevision <= currentRevision) {
             Log.w(TAG, "applyPersistentMutation: VERSION GATE BLOCKED op=$operation syncId=$syncId")
-            return
+            return false
         }
 
         when (operation) {
@@ -133,7 +183,7 @@ class WakeSyncMessageService : WearableListenerService() {
                     payload.optString("originDeviceId")
                 )
             }
-            else -> return
+            else -> return false
         }
 
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -141,6 +191,7 @@ class WakeSyncMessageService : WearableListenerService() {
             .putLong(KEY_RECEIVED_AT, System.currentTimeMillis())
             .apply()
         requestUiRefresh()
+        return true
     }
 
     private fun applyTransientAction(syncId: String, operation: String) {
@@ -151,7 +202,7 @@ class WakeSyncMessageService : WearableListenerService() {
         }
         when (operation) {
             "RINGING" -> if (current.enabled) {
-                // WearAlarmFeedbackService.posts a notification with setFullScreenIntent;
+                // WearAlarmFeedbackService posts a notification with setFullScreenIntent;
                 // the system surfaces it over the lock screen. Direct startActivity()
                 // from a service is blocked by Background Activity Launch on Wear OS.
                 WearAlarmFeedbackService.start(applicationContext, syncId, current.label)
@@ -193,11 +244,56 @@ class WakeSyncMessageService : WearableListenerService() {
         }
     }
 
+    private fun parseDays(array: JSONArray?): Set<Int> = buildSet {
+        if (array != null) for (i in 0 until array.length()) add(array.optInt(i))
+    }
+
+    private fun compareVersion(a: WearAlarmListStore.Entry, b: WearAlarmListStore.Entry): Int =
+        compareVersion(a.revision, a.updatedAt, a.source, a.originDeviceId, b)
+
+    private fun compareVersion(revision: Long, timestamp: Long, source: String, deviceId: String, b: WearAlarmListStore.Entry): Int = when {
+        timestamp != b.updatedAt -> timestamp.compareTo(b.updatedAt)
+        revision != b.revision -> revision.compareTo(b.revision)
+        source != b.source -> sourcePriority(source).compareTo(sourcePriority(b.source))
+        else -> deviceId.compareTo(b.originDeviceId)
+    }
+
+    private fun compareVersion(revision: Long, timestamp: Long, source: String, deviceId: String, b: WearAlarmListStore.Tombstone): Int = when {
+        timestamp != b.timestamp -> timestamp.compareTo(b.timestamp)
+        revision != b.revision -> revision.compareTo(b.revision)
+        source != b.source -> sourcePriority(source).compareTo(sourcePriority(b.source))
+        else -> deviceId.compareTo(b.deviceId)
+    }
+
+    private fun sourcePriority(source: String): Int = if (source == "WATCH") 2 else 1
+
+    private fun parseAlarmList(raw: String): List<WearAlarmListStore.Entry> = runCatching {
+        val array = JSONArray(raw)
+        buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                add(WearAlarmListStore.Entry(
+                    syncId = o.optString("syncId"),
+                    label = o.optString("label"),
+                    hour = o.optInt("hour"),
+                    minute = o.optInt("minute"),
+                    enabled = o.optBoolean("enabled", true),
+                    repeatDays = parseDays(o.optJSONArray("repeatDays")),
+                    snoozeDurationMinutes = o.optInt("snoozeDurationMinutes", 10),
+                    vibrationEnabled = o.optBoolean("vibrationEnabled", true),
+                    volume = o.optInt("volume", 100),
+                    revision = o.optLong("revision", 0L),
+                    updatedAt = o.optLong("timestamp", o.optLong("updatedAt", System.currentTimeMillis())),
+                    alarmToken = o.optString("alarmToken"),
+                    source = o.optString("source", "PHONE"),
+                    originDeviceId = o.optString("originDeviceId")
+                ))
+            }
+        }
+    }.getOrDefault(emptyList())
+
     companion object {
-        private const val TAG = "WakeSyncWatch"
-        const val PATH_MUTATION = "/wakesync/alarm/mutation"
-        private const val PATH_ALARM_STATE_PREFIX = "/wakesync/alarm/state/"
-        private const val KEY_MUTATION = "mutation"
+        private const val TAG = "WearSyncListener"
         private const val PREFS = "wakesync_transport"
         private const val KEY_LAST_PAYLOAD = "last_payload"
         private const val KEY_RECEIVED_AT = "received_at"

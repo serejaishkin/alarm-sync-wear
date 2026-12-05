@@ -85,23 +85,39 @@ class NextAlarmTileService : TileService() {
     ): LayoutElementBuilders.LayoutElement = primaryLayout(
         titleSlot = { text("WakeSync".layoutString, typography = BODY_MEDIUM) },
         mainSlot = {
-            LayoutElementBuilders.Column.Builder()
-                .addContent(text(if (snapshot.hasAlarm) "Next alarm".layoutString else "No alarm".layoutString, typography = BODY_MEDIUM))
-                .addContent(text(WearAlarmText.mainTimeLabel(snapshot).layoutString, typography = BODY_LARGE))
-                .addContent(text(WearAlarmText.secondaryLabel(snapshot, actionStatus).layoutString, typography = BODY_MEDIUM))
-                .build()
+            if (snapshot.isFiring) {
+                firingCard(snapshot)
+            } else when (snapshot.page) {
+                0 -> alarmCard(snapshot, actionStatus)
+                else -> actionsCard(snapshot)
+            }
         },
         bottomSlot = { bottomControls(snapshot) },
     )
 
+    private fun MaterialScope.alarmCard(
+        snapshot: WearAlarmSnapshot,
+        actionStatus: String?,
+    ): LayoutElementBuilders.LayoutElement = LayoutElementBuilders.Column.Builder()
+        .addContent(text(if (snapshot.hasAlarm) "Next alarm".layoutString else "No alarm".layoutString, typography = BODY_MEDIUM))
+        .addContent(text(WearAlarmText.mainTimeLabel(snapshot).layoutString, typography = BODY_LARGE))
+        .addContent(text(WearAlarmText.secondaryLabel(snapshot, actionStatus).layoutString, typography = BODY_MEDIUM))
+        .build()
+
+    private fun MaterialScope.actionsCard(snapshot: WearAlarmSnapshot): LayoutElementBuilders.LayoutElement = LayoutElementBuilders.Column.Builder()
+        .addContent(text("More alarms".layoutString, typography = BODY_MEDIUM))
+        .addContent(text("Open phone app to manage all alarms".layoutString, typography = BODY_MEDIUM))
+        .addContent(text(if (snapshot.hasAlarm) "Current: ${snapshot.timeLabel.ifBlank { "scheduled" }}" else "No alarm scheduled", typography = BODY_MEDIUM))
+        .build()
+
+    private fun MaterialScope.firingCard(snapshot: WearAlarmSnapshot): LayoutElementBuilders.LayoutElement = LayoutElementBuilders.Column.Builder()
+        .addContent(text("ALARM RINGING".layoutString, typography = BODY_MEDIUM))
+        .addContent(text(WearAlarmText.mainTimeLabel(snapshot).layoutString, typography = BODY_LARGE))
+        .addContent(text(snapshot.label.takeIf { it.isNotBlank() } ?: "Alarm", typography = BODY_MEDIUM))
+        .build()
+
     private fun MaterialScope.bottomControls(snapshot: WearAlarmSnapshot): LayoutElementBuilders.LayoutElement {
-        if (!snapshot.hasAlarm || WearAlarmText.isStale(snapshot)) {
-            return textButton(
-                shape = shapes.small,
-                labelContent = { text("Sync".layoutString) },
-                onClick = clickable(id = CLICK_REFRESH, action = loadAction()),
-            )
-        }
+        // Firing page: snooze/dismiss only.
         if (snapshot.isFiring) {
             return buttonGroup {
                 buttonGroupItem {
@@ -114,11 +130,25 @@ class NextAlarmTileService : TileService() {
                 }
             }
         }
-        return textButton(
-            shape = shapes.small,
-            labelContent = { text("Disable".layoutString) },
-            onClick = clickable(id = CLICK_DISABLE, action = loadAction()),
-        )
+        // No alarm or stale: sync only.
+        if (!snapshot.hasAlarm || WearAlarmText.isStale(snapshot)) {
+            return textButton(
+                shape = shapes.small,
+                labelContent = { text("Sync".layoutString) },
+                onClick = clickable(id = CLICK_REFRESH, action = loadAction()),
+            )
+        }
+        // Normal page: disable + next-page (swipe-left emulation).
+        return buttonGroup {
+            buttonGroupItem {
+                textButton(shape = shapes.small, labelContent = { text("Disable".layoutString) },
+                    onClick = clickable(id = CLICK_DISABLE, action = loadAction()))
+            }
+            buttonGroupItem {
+                textButton(shape = shapes.small, labelContent = { text("Next →".layoutString) },
+                    onClick = clickable(id = WearAlarmData.CLICK_NEXT_PAGE, action = loadAction()))
+            }
+        }
     }
 
     private fun readLatestSnapshot(): WearAlarmSnapshot {
@@ -142,6 +172,14 @@ class NextAlarmTileService : TileService() {
     }
 
     private fun handleActionIfNeeded(clickableId: String, snapshot: WearAlarmSnapshot): String? {
+        // Local-only: cycle the tile page (swipe-left emulation). No phone round-trip.
+        if (clickableId == WearAlarmData.CLICK_NEXT_PAGE) {
+            val current = WearAlarmStore.load(applicationContext)
+            val nextPage = (current.page + 1) % 2
+            WearAlarmStore.save(applicationContext, current.copy(page = nextPage))
+            return "Page $nextPage"
+        }
+
         val path = when (clickableId) {
             WearAlarmData.CLICK_SNOOZE -> WearAlarmData.PATH_ACTION_SNOOZE
             WearAlarmData.CLICK_DISMISS -> WearAlarmData.PATH_ACTION_DISMISS

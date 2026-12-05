@@ -96,7 +96,11 @@ class WearAlarmFiringActivity : ComponentActivity() {
         root.addView(btnRow)
         setContentView(root)
 
-        activeSyncId = syncId
+        // Persist the active sync id so it survives process death while the
+        // alarm is firing (replaces the old @Volatile static field).
+        getSharedPreferences(FIRING_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_ACTIVE_SYNC_ID, syncId)
+            .apply()
         val remoteAction = intent.getStringExtra(EXTRA_REMOTE_ACTION)
         val action = intent.action.orEmpty()
         if (action == ACTION_REMOTE_SNOOZE || action == ACTION_REMOTE_DISMISS
@@ -167,9 +171,16 @@ class WearAlarmFiringActivity : ComponentActivity() {
             runCatching { unregisterReceiver(closeReceiver) }
             closeReceiverRegistered = false
         }
-        if (activeSyncId == syncId) activeSyncId = null
+        // Clear the persisted active sync id now that the firing activity is gone.
+        getSharedPreferences(FIRING_PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_ACTIVE_SYNC_ID)
+            .apply()
         super.onDestroy()
     }
+
+    /** Reads the currently-firing alarm's sync id from SharedPreferences, if any. */
+    fun activeSyncId(): String? =
+        getSharedPreferences(FIRING_PREFS, Context.MODE_PRIVATE).getString(KEY_ACTIVE_SYNC_ID, null)
 
     companion object {
         const val EXTRA_SYNC_ID = "syncId"
@@ -177,7 +188,8 @@ class WearAlarmFiringActivity : ComponentActivity() {
         const val ACTION_REMOTE_SNOOZE = "com.wakesync.app.wear.REMOTE_SNOOZE"
         const val ACTION_REMOTE_DISMISS = "com.wakesync.app.wear.REMOTE_DISMISS"
         const val ACTION_CLOSE_FIRING = "com.wakesync.app.wear.CLOSE_FIRING"
-        @Volatile var activeSyncId: String? = null
+        private const val FIRING_PREFS = "wakesync_wear_firing"
+        private const val KEY_ACTIVE_SYNC_ID = "active_sync_id"
     }
 }
 

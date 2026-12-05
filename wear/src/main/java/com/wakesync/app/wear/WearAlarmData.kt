@@ -28,12 +28,15 @@ object WearAlarmData {
     const val KEY_UPDATED_AT = "updated_at"
     const val KEY_TIMEZONE_POLICY = "timezone_policy"
     const val KEY_FIXED_TIMEZONE_ID = "fixed_timezone_id"
+    const val KEY_PAGE = "tile_page"
+    const val KEY_ALARM_LIST = "alarm_list"
 
     // Tile clickable IDs for the wrist-side actions.
     const val CLICK_SKIP = "skip"
     const val CLICK_SNOOZE = "snooze"
     const val CLICK_DISMISS = "dismiss"
     const val CLICK_DISABLE = "disable"
+    const val CLICK_NEXT_PAGE = "next_page"
 
     /** Map a tile clickable ID to the Data Layer message path, or null if it is not an action. */
     fun actionPathForClick(clickableId: String): String? = when (clickableId) {
@@ -55,6 +58,7 @@ data class WearAlarmSnapshot(
     val updatedAt: Long = 0L,
     val timezonePolicy: String = "LOCAL",
     val fixedTimezoneId: String = "",
+    val page: Int = 0
 )
 
 /**
@@ -143,7 +147,8 @@ object WearAlarmStore {
             isFiring = prefs.getBoolean(WearAlarmData.KEY_IS_FIRING, false),
             updatedAt = prefs.getLong(WearAlarmData.KEY_UPDATED_AT, 0L),
             timezonePolicy = prefs.getString(WearAlarmData.KEY_TIMEZONE_POLICY, "LOCAL").orEmpty(),
-            fixedTimezoneId = prefs.getString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, "").orEmpty()
+            fixedTimezoneId = prefs.getString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, "").orEmpty(),
+            page = prefs.getInt(WearAlarmData.KEY_PAGE, 0)
         )
     }
 
@@ -158,6 +163,7 @@ object WearAlarmStore {
             putLong(WearAlarmData.KEY_UPDATED_AT, snapshot.updatedAt)
             putString(WearAlarmData.KEY_TIMEZONE_POLICY, snapshot.timezonePolicy)
             putString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, snapshot.fixedTimezoneId)
+            putInt(WearAlarmData.KEY_PAGE, snapshot.page)
         }
     }
 
@@ -170,6 +176,7 @@ object WearAlarmStore {
         isFiring = dataMap.getBoolean(WearAlarmData.KEY_IS_FIRING, false),
         updatedAt = dataMap.getLong(WearAlarmData.KEY_UPDATED_AT, 0L),
         timezonePolicy = dataMap.getString(WearAlarmData.KEY_TIMEZONE_POLICY, "LOCAL").orEmpty(),
-        fixedTimezoneId = dataMap.getString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, "").orEmpty()
+        fixedTimezoneId = dataMap.getString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, "").orEmpty(),
+        page = dataMap.getInt(WearAlarmData.KEY_PAGE, 0)
     )
 }

@@ -1,7 +1,10 @@
 package com.wakesync.app.wear
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Typeface
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
@@ -27,11 +30,15 @@ class WakeSyncAlarmEditorActivity : Activity() {
     private var snoozeMinutes = 10
     private var vibrationEnabled = true
     private var volumePercent = 100
+    private var vibrationPatternValue = "default"
+    private var ringtoneUriValue = ""
 
     private lateinit var timeDisplay: TextView
     private lateinit var labelDisplay: TextView
     private lateinit var snoozeDisplay: TextView
     private lateinit var vibrationButton: Button
+    private lateinit var vibrationPatternButton: Button
+    private lateinit var ringtoneButton: Button
     private lateinit var volumeDisplay: TextView
     private val dayButtons = mutableListOf<Button>()
 
@@ -55,6 +62,8 @@ class WakeSyncAlarmEditorActivity : Activity() {
         snoozeMinutes = alarm.snoozeDurationMinutes.coerceIn(1, 60)
         vibrationEnabled = alarm.vibrationEnabled
         volumePercent = alarm.volume.coerceIn(0, 100)
+        vibrationPatternValue = alarm.vibrationPattern.ifBlank { "default" }
+        ringtoneUriValue = alarm.ringtoneUri
     }
 
     private fun buildUi() {
@@ -370,6 +379,29 @@ class WakeSyncAlarmEditorActivity : Activity() {
         updateVibrationButtonText()
         content.addView(vibrationButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
 
+        // Vibration pattern selector
+        vibrationPatternButton = Button(this).apply {
+            isAllCaps = false
+            textSize = 11f
+            text = patternLabel(vibrationPatternValue)
+            setOnClickListener {
+                vibrationPatternValue = nextPattern(vibrationPatternValue)
+                text = patternLabel(vibrationPatternValue)
+                val colorRes = if (vibrationPatternValue == "default") R.color.text_muted else R.color.accent_blue
+                WearUi.styleActionButton(this@WakeSyncAlarmEditorActivity, this, colorRes)
+            }
+        }
+        content.addView(vibrationPatternButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+
+        // Ringtone picker
+        ringtoneButton = Button(this).apply {
+            isAllCaps = false
+            textSize = 11f
+            text = ringtoneLabel(ringtoneUriValue)
+            setOnClickListener { pickRingtone() }
+        }
+        content.addView(ringtoneButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
+
         // Volume
         val volumeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -435,6 +467,47 @@ class WakeSyncAlarmEditorActivity : Activity() {
         WearUi.styleActionButton(this, vibrationButton, colorRes)
     }
 
+    private fun patternLabel(pattern: String): String = when (pattern) {
+        "default" -> getString(R.string.wear_pattern_default)
+        "gentle" -> getString(R.string.wear_pattern_gentle)
+        "heartbeat" -> getString(R.string.wear_pattern_heartbeat)
+        "escalating" -> getString(R.string.wear_pattern_escalating)
+        "sos" -> getString(R.string.wear_pattern_sos)
+        else -> pattern
+    }
+
+    private val VIBRATION_PATTERNS = listOf("default", "gentle", "heartbeat", "escalating", "sos")
+
+    private fun nextPattern(current: String): String {
+        val idx = VIBRATION_PATTERNS.indexOf(current)
+        return VIBRATION_PATTERNS[(idx + 1) % VIBRATION_PATTERNS.size]
+    }
+
+    private fun ringtoneLabel(uri: String): String =
+        if (uri.isBlank()) getString(R.string.wear_ringtone_default) else uri.substringAfterLast("/", uri)
+
+    private fun pickRingtone() {
+        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, getString(R.string.wear_ringtone_pick))
+            ringtoneUriValue.takeIf { it.isNotBlank() }?.let {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(it))
+            }
+        }
+        startActivityForResult(intent, REQUEST_RINGTONE_PICK)
+    }
+
+    private const val REQUEST_RINGTONE_PICK = 1001
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_RINGTONE_PICK && resultCode == Activity.RESULT_OK && data != null) {
+            val uri = runCatching { data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) as Uri }.getOrNull()
+            ringtoneUriValue = uri?.toString().orEmpty()
+            ringtoneButton.text = ringtoneLabel(ringtoneUriValue)
+        }
+    }
+
     private fun createStepButton(title: String, onClick: () -> Unit): Button = Button(this).apply {
         text = title
         isAllCaps = false
@@ -487,6 +560,8 @@ class WakeSyncAlarmEditorActivity : Activity() {
             snoozeDurationMinutes = snoozeMinutes,
             vibrationEnabled = vibrationEnabled,
             volume = volumePercent,
+            vibrationPattern = vibrationPatternValue,
+            ringtoneUri = ringtoneUriValue,
             revision = (existing?.revision ?: 0L) + 1L,
             updatedAt = now,
             alarmToken = existing?.alarmToken ?: UUID.randomUUID().toString(),
