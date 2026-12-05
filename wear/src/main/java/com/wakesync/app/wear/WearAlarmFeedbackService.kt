@@ -178,7 +178,10 @@ class WearAlarmFeedbackService : Service() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val snoozeMinutes = WearAlarmListStore.load(context)\n                .firstOrNull { it.syncId == syncId }?.snoozeDurationMinutes ?: 10\n            val snooze = PendingIntent.getBroadcast(\n                context, syncId.hashCode() xor 1,
+            val snoozeMinutes = WearAlarmListStore.load(context)
+                .firstOrNull { it.syncId == syncId }?.snoozeDurationMinutes ?: 10
+            val snooze = PendingIntent.getBroadcast(
+                context, syncId.hashCode() xor 1,
                 Intent(context, WearAlarmReceiver::class.java).apply {
                     action = WearAlarmReceiver.ACTION_NOTIFICATION_SNOOZE
                     putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
