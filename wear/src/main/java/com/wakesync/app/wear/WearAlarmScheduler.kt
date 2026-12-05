@@ -15,8 +15,6 @@ object WearAlarmScheduler {
     private const val EXTRA_SYNC_ID = "syncId"
     private const val EXTRA_ALARM_TOKEN = "alarmToken"
     private const val EXTRA_SNOOZE = "snooze"
-    // Time validation extras — prevent firing at the wrong local time if the
-    // watch's timezone wasn't applied yet when the alarm was scheduled.
     private const val EXTRA_TRIGGER_TIME = "triggerTime"
     internal const val EXTRA_EXPECTED_HOUR = "expectedHour"
     internal const val EXTRA_EXPECTED_MINUTE = "expectedMinute"
@@ -36,17 +34,7 @@ object WearAlarmScheduler {
             putExtra(EXTRA_EXPECTED_HOUR, entry.hour.coerceIn(0, 23))
             putExtra(EXTRA_EXPECTED_MINUTE, entry.minute.coerceIn(0, 59))
         }
-        val pi = PendingIntent.getBroadcast(
-            context,
-            requestCode(entry.syncId),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        context.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerMillis,
-            pi
-        )
+        scheduleAlarmClock(context, entry.syncId, triggerMillis, intent)
     }
 
     fun scheduleSnooze(context: Context, entry: WearAlarmListStore.Entry, minutes: Int) {
@@ -58,16 +46,35 @@ object WearAlarmScheduler {
             putExtra(EXTRA_ALARM_TOKEN, entry.alarmToken)
             putExtra(EXTRA_SNOOZE, true)
         }
-        val pi = PendingIntent.getBroadcast(
-            context,
-            requestCode(entry.syncId),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        scheduleAlarmClock(context, entry.syncId, triggerAt, intent)
+    }
+
+    /**
+     * setAlarmClock is the user-visible alarm API. Unlike setExactAndAllowWhileIdle,
+     * it gives the OS an explicit alarm-clock signal and the proper launch exemption
+     * needed for the alarm UI to appear while the watch is locked or idle.
+     */
+    private fun scheduleAlarmClock(
+        context: Context,
+        syncId: String,
+        triggerAt: Long,
+        fireIntent: Intent
+    ) {
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val showIntent = Intent(context, WearAlarmFiringActivity::class.java).apply {
+            putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val showPendingIntent = PendingIntent.getActivity(
+            context, requestCode(syncId) + 1, showIntent, flags
         )
-        context.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerAt,
-            pi
+        val firePendingIntent = PendingIntent.getBroadcast(
+            context, requestCode(syncId), fireIntent, flags
+        )
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        alarmManager.setAlarmClock(
+            AlarmManager.AlarmClockInfo(triggerAt, showPendingIntent),
+            firePendingIntent
         )
     }
 
@@ -113,6 +120,13 @@ object WearAlarmScheduler {
             context.getSystemService(AlarmManager::class.java).cancel(pi)
             pi.cancel()
         }
+        val showIntent = Intent(context, WearAlarmFiringActivity::class.java)
+        PendingIntent.getActivity(
+            context,
+            requestCode(syncId) + 1,
+            showIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.cancel()
     }
 
     fun nextTrigger(entry: WearAlarmListStore.Entry, now: ZonedDateTime = ZonedDateTime.now()): ZonedDateTime? {
