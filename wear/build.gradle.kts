@@ -21,7 +21,11 @@ android {
     }
 
     // Give the Wear APK a distinct name so it isn't confused with the phone app's app-debug.apk.
-    archivesBaseName = "wakesync-wear"
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            outputFileName = "wakesync-wear-${variant.buildType.name}.apk"
+        }
+    }
 
     signingConfigs {
         create("release") {
