@@ -20,13 +20,6 @@ android {
         versionName = "1.15.33"
     }
 
-    // Give the Wear APK a distinct name so it isn't confused with the phone app's app-debug.apk.
-    applicationVariants.all { variant ->
-        variant.outputs.forEach { output ->
-            output.outputFileName = "wakesync-wear-${variant.buildType.name}.apk"
-        }
-    }
-
     signingConfigs {
         create("release") {
             val keystorePropertiesFile = rootProject.file("keystore.properties")
