@@ -43,6 +43,14 @@ class WearAlarmFeedbackService : Service() {
                 syncId = intent.getStringExtra(EXTRA_SYNC_ID).orEmpty()
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
                 startForeground(NOTIFICATION_ID, buildNotification(label))
+                // Wear OS: startForeground() alone may not surface the
+                // notification as a full-screen alert. Explicitly notify
+                // through the NotificationManager so the watch displays it
+                // as a heads-up/full-screen alarm over the lock screen.
+                runCatching {
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.notify(NOTIFICATION_ID, buildNotification(label))
+                }
                 startFeedback()
                 // The notification posted above carries setFullScreenIntent, which
                 // is the reliable path on Wear OS: the system surfaces it over the
@@ -91,6 +99,8 @@ class WearAlarmFeedbackService : Service() {
             .setContentText(label.ifBlank { getString(R.string.wear_notification_text_default) })
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setDefaults(Notification.DEFAULT_VIBRATE)
+            .setOnlyAlertOnce(false)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
             .setOngoing(true)
@@ -164,6 +174,8 @@ class WearAlarmFeedbackService : Service() {
                     .setContentText(label.ifBlank { context.getString(R.string.wear_notification_text_default) })
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setDefaults(Notification.DEFAULT_VIBRATE)
+                    .setOnlyAlertOnce(false)
                     .setFullScreenIntent(open, true)
                     .setContentIntent(open)
                     .setAutoCancel(true)
