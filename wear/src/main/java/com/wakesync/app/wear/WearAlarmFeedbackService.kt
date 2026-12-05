@@ -94,7 +94,6 @@ class WearAlarmFeedbackService : Service() {
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
             .setOngoing(true)
-            .setSilent(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
@@ -104,8 +103,6 @@ class WearAlarmFeedbackService : Service() {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, getString(R.string.wear_channel_name), NotificationManager.IMPORTANCE_HIGH).apply {
-                    setSound(null, null)
-                    enableVibration(false)
                     description = getString(R.string.wear_channel_description)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
