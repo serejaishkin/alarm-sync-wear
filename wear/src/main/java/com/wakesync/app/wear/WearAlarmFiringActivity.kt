@@ -155,6 +155,7 @@ class WearAlarmFiringActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SYNC_ID = "syncId"
+        const val EXTRA_REMOTE_ACTION = "remoteAction"
         const val ACTION_REMOTE_SNOOZE = "com.wakesync.app.wear.REMOTE_SNOOZE"
         const val ACTION_REMOTE_DISMISS = "com.wakesync.app.wear.REMOTE_DISMISS"
         const val ACTION_CLOSE_FIRING = "com.wakesync.app.wear.CLOSE_FIRING"
