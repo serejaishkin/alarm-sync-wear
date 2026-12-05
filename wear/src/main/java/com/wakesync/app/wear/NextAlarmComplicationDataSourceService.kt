@@ -40,20 +40,20 @@ class NextAlarmComplicationDataSourceService : SuspendingComplicationDataSourceS
 
     private fun shortTextData(snapshot: WearAlarmSnapshot): ShortTextComplicationData {
         return ShortTextComplicationData.Builder(
-            text = plainText(WearAlarmText.complicationShortText(snapshot)),
-            contentDescription = plainText(WearAlarmText.contentDescription(snapshot))
+            text = plainText(WearAlarmText.complicationShortText(snapshot, applicationContext)),
+            contentDescription = plainText(WearAlarmText.contentDescription(snapshot, applicationContext))
         )
-            .setTitle(plainText(WearAlarmText.complicationShortTitle(snapshot)))
+            .setTitle(plainText(WearAlarmText.complicationShortTitle(snapshot, applicationContext)))
             .setMonochromaticImage(icon())
             .build()
     }
 
     private fun longTextData(snapshot: WearAlarmSnapshot): LongTextComplicationData {
         return LongTextComplicationData.Builder(
-            text = plainText(WearAlarmText.complicationLongText(snapshot)),
-            contentDescription = plainText(WearAlarmText.contentDescription(snapshot))
+            text = plainText(WearAlarmText.complicationLongText(snapshot, applicationContext)),
+            contentDescription = plainText(WearAlarmText.contentDescription(snapshot, applicationContext))
         )
-            .setTitle(plainText("WakeSync"))
+            .setTitle(plainText(getString(R.string.app_name)))
             .setMonochromaticImage(icon())
             .build()
     }

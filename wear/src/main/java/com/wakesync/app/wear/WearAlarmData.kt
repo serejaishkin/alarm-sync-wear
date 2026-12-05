@@ -87,47 +87,47 @@ object WearAlarmText {
     fun isStale(snapshot: WearAlarmSnapshot, now: Long = System.currentTimeMillis()): Boolean =
         snapshot.hasAlarm && (snapshot.updatedAt <= 0L || now - snapshot.updatedAt > STALE_AFTER_MS)
 
-    fun mainTimeLabel(snapshot: WearAlarmSnapshot): String = when {
-        !snapshot.hasAlarm -> "Open phone app"
+    fun mainTimeLabel(snapshot: WearAlarmSnapshot, context: android.content.Context? = null): String = when {
+        !snapshot.hasAlarm -> context?.getString(R.string.wear_text_open_phone_app) ?: "Open phone app"
         snapshot.timeLabel.isNotBlank() -> snapshot.timeLabel
-        else -> "Scheduled"
+        else -> context?.getString(R.string.wear_text_scheduled) ?: "Scheduled"
     }
 
-    fun secondaryLabel(snapshot: WearAlarmSnapshot, actionStatus: String? = null, now: Long = System.currentTimeMillis()): String {
+    fun secondaryLabel(snapshot: WearAlarmSnapshot, context: android.content.Context? = null, actionStatus: String? = null, now: Long = System.currentTimeMillis()): String {
         actionStatus?.let { return it }
-        if (!snapshot.hasAlarm) return "Waiting for phone sync"
-        if (isStale(snapshot, now)) return "Phone sync stale"
-        if (snapshot.isFiring) return "Alarm is ringing"
+        if (!snapshot.hasAlarm) return context?.getString(R.string.wear_tile_waiting_for_phone_sync) ?: "Waiting for phone sync"
+        if (isStale(snapshot, now)) return context?.getString(R.string.wear_tile_phone_sync_stale) ?: "Phone sync stale"
+        if (snapshot.isFiring) return context?.getString(R.string.wear_tile_alarm_ringing) ?: "Alarm is ringing"
         val remaining = formatRemaining(snapshot.triggerTime, now)
-        return listOf(snapshot.label, remaining, fixedZoneLabel(snapshot)).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "Ready on phone" }
+        return listOf(snapshot.label, remaining, fixedZoneLabel(snapshot)).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { context?.getString(R.string.wear_tile_ready_on_phone) ?: "Ready on phone" }
     }
 
-    fun contentDescription(snapshot: WearAlarmSnapshot): String = when {
-        isStale(snapshot) -> "WakeSync phone alarm sync is stale"
-        snapshot.isFiring -> "WakeSync alarm is ringing"
-        snapshot.hasAlarm -> "Next WakeSync alarm ${snapshot.timeLabel.ifBlank { "scheduled" }}"
-        else -> "No WakeSync alarm synced from phone"
+    fun contentDescription(snapshot: WearAlarmSnapshot, context: android.content.Context? = null): String = when {
+        isStale(snapshot) -> context?.getString(R.string.wear_comp_desc_stale) ?: "WakeSync phone alarm sync is stale"
+        snapshot.isFiring -> context?.getString(R.string.wear_comp_desc_ringing) ?: "WakeSync alarm is ringing"
+        snapshot.hasAlarm -> context?.getString(R.string.wear_comp_desc_next, snapshot.timeLabel.ifBlank { context?.getString(R.string.wear_text_scheduled) ?: "Scheduled" }) ?: "Next WakeSync alarm ${snapshot.timeLabel.ifBlank { "scheduled" }}"
+        else -> context?.getString(R.string.wear_comp_desc_none) ?: "No WakeSync alarm synced from phone"
     }
 
-    fun complicationShortText(snapshot: WearAlarmSnapshot): String = when {
-        isStale(snapshot) -> "Sync"
-        snapshot.isFiring -> "Ringing"
+    fun complicationShortText(snapshot: WearAlarmSnapshot, context: android.content.Context? = null): String = when {
+        isStale(snapshot) -> context?.getString(R.string.wear_comp_sync) ?: "Sync"
+        snapshot.isFiring -> context?.getString(R.string.wear_comp_ringing) ?: "Ringing"
         snapshot.hasAlarm && snapshot.timeLabel.isNotBlank() -> snapshot.timeLabel
-        snapshot.hasAlarm -> "Alarm"
-        else -> "No alarm"
+        snapshot.hasAlarm -> context?.getString(R.string.wear_comp_alarm) ?: "Alarm"
+        else -> context?.getString(R.string.wear_comp_no_alarm) ?: "No alarm"
     }
 
-    fun complicationShortTitle(snapshot: WearAlarmSnapshot): String = when {
-        snapshot.isFiring -> "WakeSync"
-        snapshot.hasAlarm -> snapshot.label.ifBlank { "Next" }.take(SHORT_TITLE_LIMIT)
-        else -> "WakeSync"
+    fun complicationShortTitle(snapshot: WearAlarmSnapshot, context: android.content.Context? = null): String = when {
+        snapshot.isFiring -> context?.getString(R.string.app_name) ?: "WakeSync"
+        snapshot.hasAlarm -> snapshot.label.ifBlank { context?.getString(R.string.wear_comp_next) ?: "Next" }.take(SHORT_TITLE_LIMIT)
+        else -> context?.getString(R.string.app_name) ?: "WakeSync"
     }
 
-    fun complicationLongText(snapshot: WearAlarmSnapshot, now: Long = System.currentTimeMillis()): String = when {
-        isStale(snapshot, now) -> "Phone sync stale"
-        snapshot.isFiring -> "Alarm is ringing"
-        snapshot.hasAlarm -> listOf(snapshot.timeLabel.ifBlank { "Scheduled" }, snapshot.label, fixedZoneLabel(snapshot), formatRemaining(snapshot.triggerTime, now)).filter { it.isNotBlank() }.joinToString(" - ")
-        else -> "No phone alarm synced"
+    fun complicationLongText(snapshot: WearAlarmSnapshot, context: android.content.Context? = null, now: Long = System.currentTimeMillis()): String = when {
+        isStale(snapshot, now) -> context?.getString(R.string.wear_tile_phone_sync_stale) ?: "Phone sync stale"
+        snapshot.isFiring -> context?.getString(R.string.wear_tile_alarm_ringing) ?: "Alarm is ringing"
+        snapshot.hasAlarm -> listOf(snapshot.timeLabel.ifBlank { context?.getString(R.string.wear_text_scheduled) ?: "Scheduled" }, snapshot.label, fixedZoneLabel(snapshot), formatRemaining(snapshot.triggerTime, now)).filter { it.isNotBlank() }.joinToString(" - ")
+        else -> context?.getString(R.string.wear_comp_desc_none) ?: "No phone alarm synced"
     }
 
     private fun fixedZoneLabel(snapshot: WearAlarmSnapshot): String = snapshot.fixedTimezoneId.takeIf { snapshot.timezonePolicy == "FIXED" && it.isNotBlank() }?.replace('_', ' ').orEmpty()
