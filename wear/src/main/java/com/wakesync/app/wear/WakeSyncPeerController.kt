@@ -48,7 +48,7 @@ object WakeSyncPeerController {
         Log.i(TAG, "sendAlarmMutation: op=$operation syncId=${entry.syncId} rev=${entry.revision} enabled=${entry.enabled} hasToken=${entry.alarmToken.isNotBlank()}")
         val payload = buildPayload(entry, operation).toString()
         Log.d(TAG, "sendAlarmMutation: payload=${payload.take(200)}")
-        Log.i(TAG, "Dispatching alarm mutation op=$operation syncId=${entry.syncId} rev=${updated.revision}")
+        Log.i(TAG, "Dispatching alarm mutation op=$operation syncId=${entry.syncId} rev=${entry.revision}")
         sendRawMessage(context, PATH_MUTATION, payload.toByteArray(Charsets.UTF_8))
         // MessageClient gives the action low latency on Samsung Wear OS.
         // DataClient makes it durable when the phone process is asleep or the
