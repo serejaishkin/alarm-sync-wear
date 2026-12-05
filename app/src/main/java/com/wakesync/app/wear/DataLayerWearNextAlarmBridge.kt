@@ -50,7 +50,8 @@ class DataLayerWearNextAlarmBridge @Inject constructor(
                         .map {
                             WearPublishSettings(
                                 is24HourFormat = it.is24HourFormat,
-                                hideAlarmLabelsOnPublicSurfaces = it.hideAlarmLabelsOnPublicSurfaces
+                                hideAlarmLabelsOnPublicSurfaces = it.hideAlarmLabelsOnPublicSurfaces,
+                                respectDndMode = it.respectDndMode
                             )
                         }
                         .distinctUntilChanged()

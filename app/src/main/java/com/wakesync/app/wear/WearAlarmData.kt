@@ -23,4 +23,5 @@ object WearAlarmData {
     const val KEY_UPDATED_AT = "updated_at"
     const val KEY_TIMEZONE_POLICY = "timezone_policy"
     const val KEY_FIXED_TIMEZONE_ID = "fixed_timezone_id"
+    const val KEY_RESPECT_DND = "respect_dnd"
 }
