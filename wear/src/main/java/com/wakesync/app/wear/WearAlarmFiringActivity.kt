@@ -19,7 +19,7 @@ class WearAlarmFiringActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(\n            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or\n                WindowManager.LayoutParams.FLAG_FULLSCREEN\n        )
         if (android.os.Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
