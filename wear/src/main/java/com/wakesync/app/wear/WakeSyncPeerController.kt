@@ -86,12 +86,22 @@ object WakeSyncPeerController {
     fun sendDisable(context: Context, syncId: String, alarmToken: String) = sendMutation(context, "DISABLE", syncId, alarmToken)
 
     private fun buildPayload(entry: WearAlarmListStore.Entry, operation: String): JSONObject = JSONObject()
-        .put("protocolVersion", PROTOCOL_VERSION).put("syncId", entry.syncId).put("operation", operation)
+        .put("protocolVersion", PROTOCOL_VERSION).put("syncId", entry.syncId)
+        // Map to phone-side request operations so the phone's listener service
+        // accepts them (it expects CREATE_REQUEST / UPDATE_REQUEST).
+        .put("operation", peerOperation(operation))
         .put("source", entry.source).put("originDeviceId", entry.originDeviceId).put("revision", entry.revision)
         .put("timestamp", entry.updatedAt).put("hour", entry.hour).put("minute", entry.minute).put("label", entry.label)
         .put("enabled", entry.enabled).put("repeatDays", JSONArray().also { days -> entry.repeatDays.sorted().forEach(days::put) })
         .put("snoozeDurationMinutes", entry.snoozeDurationMinutes).put("vibrationEnabled", entry.vibrationEnabled)
         .put("volume", entry.volume).putOpt("alarmToken", entry.alarmToken.takeIf { it.isNotBlank() })
+
+    /** Maps wear-side operation names to phone-side request names. */
+    private fun peerOperation(op: String): String = when (op) {
+        "CREATE" -> "CREATE_REQUEST"
+        "UPDATE" -> "UPDATE_REQUEST"
+        else -> op
+    }
 
     private fun sendDataItem(context: Context, syncId: String, payload: String) {
         val request = PutDataMapRequest.create("$PATH_ALARM_STATE/$syncId").apply {
