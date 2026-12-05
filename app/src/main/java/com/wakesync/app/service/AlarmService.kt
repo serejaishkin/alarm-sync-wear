@@ -198,6 +198,8 @@ class AlarmService : Service() {
     private var backupSoundOriginalAlarmVolume: Int? = null
     private var flashlightJob: Job? = null
     private var currentSnoozeCount: Int = 0
+    // Ignore duplicate snooze commands for the same active firing.
+    private val snoozeInProgress = AtomicBoolean(false)
     private var currentWakeConfirmRefireCount: Int = 0
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var wakeLock: PowerManager.WakeLock? = null
@@ -371,10 +373,15 @@ class AlarmService : Service() {
                     currentFireId = fireId
                     currentSnoozeCount = readPersistedSnoozeCount(alarmId)
                 }
-                // Android 14+: startForeground() must be called within 5s of
-                // startForegroundService() or the app crashes.
-                startForegroundWithPlaceholder()
-                serviceScope.launch { snoozeAlarm(alarmId, customMinutes, snoozeAtMillis) }
+                // Multiple taps/intents must not increment the snooze counter
+                // more than once for the same active firing.
+                if (snoozeInProgress.compareAndSet(false, true)) {
+                    // Android 14+: startForeground() must be called within 5s.
+                    startForegroundWithPlaceholder()
+                    serviceScope.launch { snoozeAlarm(alarmId, customMinutes, snoozeAtMillis) }
+                } else {
+                    Log.i(TAG, "Ignoring duplicate snooze command for alarm $alarmId")
+                }
             }
             ACTION_SET_CHALLENGE_DUCKING -> {
                 val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
