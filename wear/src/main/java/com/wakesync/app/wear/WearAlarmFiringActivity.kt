@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -176,6 +177,20 @@ class WearAlarmFiringActivity : ComponentActivity() {
             .remove(KEY_ACTIVE_SYNC_ID)
             .apply()
         super.onDestroy()
+    }
+
+    /** Physical button press on the watch mutes sound/vibration but keeps the visual alarm on screen. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_POWER,
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                WearAlarmFeedbackService.mute(this)
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     /** Reads the currently-firing alarm's sync id from SharedPreferences, if any. */
