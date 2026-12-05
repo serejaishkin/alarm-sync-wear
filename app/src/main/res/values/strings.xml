@@ -711,6 +711,8 @@
     <string name="settings_phone_speakers_description">Route alarm playback through the loudspeaker even with accessories connected.</string>
     <string name="settings_flip_snooze">Flip phone to snooze</string>
     <string name="settings_flip_snooze_description">A quick face-down gesture can snooze instead of tapping the screen.</string>
+    <string name="settings_respect_dnd">Respect Do Not Disturb on watch</string>
+    <string name="settings_respect_dnd_description">When “Не беспокоить”/“Театр” is active on the watch, the alarm shows only the visual alert — no sound or vibration.</string>
     <string name="settings_default_snooze">Default snooze</string>
     <string name="settings_default_snooze_description">Used whenever a new alarm doesn’t specify its own snooze length.</string>
     <string name="settings_default_volume_ramp">Default volume ramp</string>

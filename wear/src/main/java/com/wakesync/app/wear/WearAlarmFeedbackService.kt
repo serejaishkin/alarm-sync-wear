@@ -16,6 +16,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.wakesync.app.wear.WearAlarmStore
 
 /**
  * Owns alarm audio/haptics independently from the firing Activity.
@@ -26,6 +27,7 @@ class WearAlarmFeedbackService : Service() {
     private var vibrator: Vibrator? = null
     private var syncId: String = ""
     private var dndActive: Boolean = false
+    private var respectDndMode: Boolean = true
 
     override fun onCreate() {
         super.onCreate()
@@ -52,6 +54,7 @@ class WearAlarmFeedbackService : Service() {
                 syncId = intent.getStringExtra(EXTRA_SYNC_ID).orEmpty()
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
                 dndActive = isDndActive()
+                respectDndMode = WearAlarmStore.load(this).respectDndMode
 
                 // 1. Show full-screen alarm notification directly via NotificationManager.
                 // On Wear OS, startForeground() shows a persistent "foreground service"
@@ -101,10 +104,12 @@ class WearAlarmFeedbackService : Service() {
         }
     }
 
+    /** True when sound/vibration should fire: DND not active, or user opted out of respecting DND. */
+    private fun shouldFeedback(): Boolean = !respectDndMode || !dndActive
+
     private fun startFeedback() {
-        if (dndActive) {
-            // DND active: show visual alert only, no ringtone or vibration.
-            Log.d(TAG, "DND active — skipping ringtone and vibration")
+        if (!shouldFeedback()) {
+            Log.d(TAG, "DND respected — skipping ringtone and vibration")
             return
         }
         ringtone?.stop()
@@ -145,7 +150,7 @@ class WearAlarmFeedbackService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .apply {
-                if (!dndActive) {
+                if (shouldFeedback()) {
                     setDefaults(Notification.DEFAULT_VIBRATE)
                 }
             }
@@ -206,6 +211,8 @@ class WearAlarmFeedbackService : Service() {
             } else {
                 false
             }
+            val respectDndMode = WearAlarmStore.load(context).respectDndMode
+            val shouldFeedback = !respectDndMode || !dndActive
             if (Build.VERSION.SDK_INT >= 26) {
                 nm.createNotificationChannel(
                     NotificationChannel(
@@ -231,7 +238,7 @@ class WearAlarmFeedbackService : Service() {
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .apply {
-                        if (!dndActive) {
+                        if (shouldFeedback) {
                             setDefaults(Notification.DEFAULT_VIBRATE)
                         }
                     }

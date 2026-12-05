@@ -396,6 +396,12 @@ fun SettingsScreen(
                     supportingText = stringResource(R.string.settings_flip_snooze_description),
                     onToggle = viewModel::toggleFlipToSnooze
                 )
+                SettingsToggle(
+                    label = stringResource(R.string.settings_respect_dnd),
+                    checked = state.settings.respectDndMode,
+                    supportingText = stringResource(R.string.settings_respect_dnd_description),
+                    onToggle = viewModel::toggleRespectDndMode
+                )
 
                 SettingsActionRow(
                     label = stringResource(R.string.settings_default_snooze),

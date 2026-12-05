@@ -29,6 +29,7 @@ object WearAlarmData {
     const val KEY_TIMEZONE_POLICY = "timezone_policy"
     const val KEY_FIXED_TIMEZONE_ID = "fixed_timezone_id"
     const val KEY_PAGE = "tile_page"
+    const val KEY_RESPECT_DND = "respect_dnd"
     const val KEY_ALARM_LIST = "alarm_list"
 
     // Tile clickable IDs for the wrist-side actions.
@@ -58,7 +59,9 @@ data class WearAlarmSnapshot(
     val updatedAt: Long = 0L,
     val timezonePolicy: String = "LOCAL",
     val fixedTimezoneId: String = "",
-    val page: Int = 0
+    val page: Int = 0,
+    // Wear OS: уважать режим DND/Театр — при активном DND только визуальный алерт
+    val respectDndMode: Boolean = true
 )
 
 /**
@@ -148,7 +151,8 @@ object WearAlarmStore {
             updatedAt = prefs.getLong(WearAlarmData.KEY_UPDATED_AT, 0L),
             timezonePolicy = prefs.getString(WearAlarmData.KEY_TIMEZONE_POLICY, "LOCAL").orEmpty(),
             fixedTimezoneId = prefs.getString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, "").orEmpty(),
-            page = prefs.getInt(WearAlarmData.KEY_PAGE, 0)
+            page = prefs.getInt(WearAlarmData.KEY_PAGE, 0),
+            respectDndMode = prefs.getBoolean(WearAlarmData.KEY_RESPECT_DND, true)
         )
     }
 
@@ -164,6 +168,7 @@ object WearAlarmStore {
             putString(WearAlarmData.KEY_TIMEZONE_POLICY, snapshot.timezonePolicy)
             putString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, snapshot.fixedTimezoneId)
             putInt(WearAlarmData.KEY_PAGE, snapshot.page)
+            putBoolean(WearAlarmData.KEY_RESPECT_DND, snapshot.respectDndMode)
         }
     }
 
@@ -177,6 +182,7 @@ object WearAlarmStore {
         updatedAt = dataMap.getLong(WearAlarmData.KEY_UPDATED_AT, 0L),
         timezonePolicy = dataMap.getString(WearAlarmData.KEY_TIMEZONE_POLICY, "LOCAL").orEmpty(),
         fixedTimezoneId = dataMap.getString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, "").orEmpty(),
-        page = dataMap.getInt(WearAlarmData.KEY_PAGE, 0)
+        page = dataMap.getInt(WearAlarmData.KEY_PAGE, 0),
+        respectDndMode = dataMap.getBoolean(WearAlarmData.KEY_RESPECT_DND, true)
     )
 }

@@ -149,7 +149,10 @@ data class AppSettings(
     val challengeBypassEnabled: Boolean = false,
     val challengeBypassDelaySeconds: Int = 30,
     val challengeAudioDuckingEnabled: Boolean = false,
-    val challengeAudioDuckPercent: Int = 35
+    val challengeAudioDuckPercent: Int = 35,
+    // Wear OS: уважать режим "Не беспокоить"/"Театр" на часах — при активном DND
+    // будильник показывает только визуальный алерт без звука и вибрации.
+    val respectDndMode: Boolean = true
 )
 
 private fun AppSettings.sanitized(): AppSettings {

@@ -59,8 +59,7 @@ class DataLayerWearNextAlarmBridge @Inject constructor(
                 }
                 .collect { (alarm, settings) ->
                     publish(alarm, settings)
-                }
-        }
+                }        }
     }
 
     override fun stop() {
@@ -122,6 +121,7 @@ class DataLayerWearNextAlarmBridge @Inject constructor(
                 putString(WearAlarmData.KEY_TIMEZONE_POLICY, activeAlarm.timezonePolicy)
                 putString(WearAlarmData.KEY_FIXED_TIMEZONE_ID, activeAlarm.fixedTimezoneId)
             }
+            putBoolean(WearAlarmData.KEY_RESPECT_DND, settings.respectDndMode)
         }
 
         Wearable.getDataClient(context)
@@ -150,13 +150,15 @@ class DataLayerWearNextAlarmBridge @Inject constructor(
 
 private data class WearPublishSettings(
     val is24HourFormat: Boolean,
-    val hideAlarmLabelsOnPublicSurfaces: Boolean
+    val hideAlarmLabelsOnPublicSurfaces: Boolean,
+    val respectDndMode: Boolean
 ) {
     companion object {
         fun from(settings: AppSettings): WearPublishSettings {
             return WearPublishSettings(
                 is24HourFormat = settings.is24HourFormat,
-                hideAlarmLabelsOnPublicSurfaces = settings.hideAlarmLabelsOnPublicSurfaces
+                hideAlarmLabelsOnPublicSurfaces = settings.hideAlarmLabelsOnPublicSurfaces,
+                respectDndMode = settings.respectDndMode
             )
         }
     }

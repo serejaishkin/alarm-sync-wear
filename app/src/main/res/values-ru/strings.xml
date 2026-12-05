@@ -426,6 +426,8 @@
     <string name="settings_phone_speakers_description">Воспроизводить будильник через динамик даже при подключённых аксессуарах.</string>
     <string name="settings_flip_snooze">Перевернуть телефон для отсрочки</string>
     <string name="settings_flip_snooze_description">Быстрое движение экраном вниз откладывает будильник.</string>
+    <string name="settings_respect_dnd">Уважать «Не беспокоить» на часах</string>
+    <string name="settings_respect_dnd_description">Когда «Не беспокоить»/«Театр» активен на часах, будильник показывает только визуальный оповещатель — без звука и вибрации.</string>
     <string name="settings_default_snooze">Отсрочка по умолчанию</string>
     <string name="settings_default_snooze_description">Используется, если у нового будильника не задана своя длительность отсрочки.</string>
     <string name="settings_default_volume_ramp">Плавное увеличение громкости</string>

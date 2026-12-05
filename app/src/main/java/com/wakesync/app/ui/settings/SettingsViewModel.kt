@@ -406,6 +406,7 @@ class SettingsViewModel @Inject constructor(
     fun updateAutoSilence(minutes: Int) = updateSettings { it.copy(autoSilenceMinutes = minutes) }
     // F2
     fun toggleFlipToSnooze(enabled: Boolean) = updateSettings { it.copy(flipToSnoozeEnabled = enabled) }
+    fun toggleRespectDndMode(enabled: Boolean) = updateSettings { it.copy(respectDndMode = enabled) }
     // F15: Hue
     fun updateHueBridgeIp(ip: String) = updateSettings { it.copy(hueBridgeIp = ip.trim()) }
     fun updateHueApiKey(key: String) = updateSettings { it.copy(hueApiKey = key.trim()) }
