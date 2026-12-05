@@ -313,11 +313,13 @@ class WearAlarmFeedbackService : Service() {
         }
 
         fun stop(context: android.content.Context) {
+            // Stop the service itself: onDestroy() synchronously releases ringtone and vibration.
+            // Do not rely on a queued ACTION_STOP while the alarm is actively firing.
             context.getSystemService(NotificationManager::class.java)?.apply {
                 cancel(ALARM_NOTIFICATION_ID)
                 cancel(FALLBACK_NOTIFICATION_ID)
             }
-            context.startService(Intent(context, WearAlarmFeedbackService::class.java).apply { action = ACTION_STOP })
+            context.stopService(Intent(context, WearAlarmFeedbackService::class.java))
         }
     }
 }
