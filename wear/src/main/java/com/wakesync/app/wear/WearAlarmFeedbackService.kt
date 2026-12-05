@@ -178,8 +178,7 @@ class WearAlarmFeedbackService : Service() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val snooze = PendingIntent.getBroadcast(
-                context, syncId.hashCode() xor 1,
+            val snoozeMinutes = WearAlarmListStore.load(context)\n                .firstOrNull { it.syncId == syncId }?.snoozeDurationMinutes ?: 10\n            val snooze = PendingIntent.getBroadcast(\n                context, syncId.hashCode() xor 1,
                 Intent(context, WearAlarmReceiver::class.java).apply {
                     action = WearAlarmReceiver.ACTION_NOTIFICATION_SNOOZE
                     putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
@@ -204,7 +203,7 @@ class WearAlarmFeedbackService : Service() {
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setFullScreenIntent(open, true)
                     .setContentIntent(open)
-                    .addAction(R.drawable.ic_alarm, context.getString(R.string.wear_snooze_button, 10), snooze)
+                    .addAction(R.drawable.ic_alarm, context.getString(R.string.wear_snooze_button, snoozeMinutes), snooze)
                     .addAction(R.drawable.ic_alarm, context.getString(R.string.wear_dismiss), dismiss)
                     .setAutoCancel(false)
                     .setOngoing(true)
