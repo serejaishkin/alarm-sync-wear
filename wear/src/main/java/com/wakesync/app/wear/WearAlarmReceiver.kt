@@ -55,19 +55,11 @@ class WearAlarmReceiver : BroadcastReceiver() {
             }
         runCatching { WakeSyncPeerController.sendMutation(context, "RINGING", syncId, null) }
 
-        // setAlarmClock + the full-screen notification intent provide the OS
-        // alarm launch exemption. This direct launch covers the unlocked case.
-        val firing = Intent(context, WearAlarmFiringActivity::class.java).apply {
-            putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            )
-        }
-        runCatching { context.startActivity(firing) }
-            .onFailure { Log.e(TAG, "Failed to open firing screen for syncId=$syncId", it) }
+        // Do not launch an Activity directly from this BroadcastReceiver.
+        // On Wear OS this background launch can be blocked or behave differently
+        // depending on screen/lock state. The high-importance alarm notification's
+        // FullScreenIntent is the single UI launch path; setAlarmClock supplies the
+        // alarm-clock launch exemption and its showIntent.
 
         if (entry.repeatDays.isEmpty()) WearAlarmScheduler.markFired(context, syncId)
         if (!WearAlarmScheduler.isSnooze(intent)) {
