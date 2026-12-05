@@ -48,6 +48,7 @@ object WakeSyncPeerController {
         Log.i(TAG, "sendAlarmMutation: op=$operation syncId=${entry.syncId} rev=${entry.revision} enabled=${entry.enabled} hasToken=${entry.alarmToken.isNotBlank()}")
         val payload = buildPayload(entry, operation).toString()
         Log.d(TAG, "sendAlarmMutation: payload=${payload.take(200)}")
+        Log.i(TAG, "Dispatching alarm mutation op=$operation syncId=${entry.syncId} rev=${updated.revision}")
         sendRawMessage(context, PATH_MUTATION, payload.toByteArray(Charsets.UTF_8))
         // MessageClient gives the action low latency on Samsung Wear OS.
         // DataClient makes it durable when the phone process is asleep or the
@@ -64,7 +65,11 @@ object WakeSyncPeerController {
     }
 
     fun sendMutation(context: Context, operation: String, syncId: String, alarmToken: String?) {
-        val current = WearAlarmListStore.load(context).firstOrNull { it.syncId == syncId } ?: return
+        val current = WearAlarmListStore.load(context).firstOrNull { it.syncId == syncId }
+        if (current == null) {
+            Log.e(TAG, "sendMutation: no local alarm for op=$operation syncId=$syncId")
+            return
+        }
         val updated = current.copy(
             enabled = when (operation) { "ENABLE" -> true; "DISABLE" -> false; else -> current.enabled },
             revision = current.revision + 1L, updatedAt = System.currentTimeMillis(), alarmToken = alarmToken ?: current.alarmToken,
@@ -108,6 +113,8 @@ object WakeSyncPeerController {
             dataMap.putString(KEY_MUTATION, payload); dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
         }.asPutDataRequest().setUrgent()
         Wearable.getDataClient(context.applicationContext).putDataItem(request)
+            .addOnSuccessListener { Log.i(TAG, "sendDataItem stored syncId=$syncId") }
+            .addOnFailureListener { e -> Log.e(TAG, "sendDataItem failed syncId=$syncId: ${e.message}", e) }
     }
 
     private fun sendRawMessage(context: Context, path: String, payload: ByteArray) {
@@ -119,8 +126,9 @@ object WakeSyncPeerController {
                 nodes.forEach { node ->
                     Wearable.getMessageClient(context.applicationContext)
                         .sendMessage(node.id, path, payload)
+                        .addOnSuccessListener { Log.i(TAG, "sendRawMessage delivered path=$path node=$node") }
                         .addOnFailureListener { e ->
-                            Log.w(TAG, "sendRawMessage failed for node=$node path=$path: ${e.message}")
+                            Log.e(TAG, "sendRawMessage failed for node=$node path=$path: ${e.message}", e)
                         }
                 }
             }
