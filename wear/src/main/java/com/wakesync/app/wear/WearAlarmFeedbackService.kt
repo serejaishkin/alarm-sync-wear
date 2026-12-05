@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.util.Log
 import androidx.core.app.NotificationCompat
 
 /**
@@ -44,20 +43,6 @@ class WearAlarmFeedbackService : Service() {
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
                 startForeground(NOTIFICATION_ID, buildNotification(label))
                 startFeedback()
-                // Samsung Wear OS may keep a full-screen notification behind
-                // the lock screen. Launch the same alarm UI directly from
-                // this foreground service as a second path.
-                val firingIntent = Intent(this, WearAlarmFiringActivity::class.java).apply {
-                    putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    )
-                }
-                runCatching { startActivity(firingIntent) }
-                    .onFailure { Log.w(TAG, "Unable to open firing activity from feedback service", it) }
             }
         }
         return START_NOT_STICKY
@@ -83,6 +68,19 @@ class WearAlarmFeedbackService : Service() {
         vibrator?.cancel()
     }
 
+    private fun actionPendingIntent(action: String, requestOffset: Int): PendingIntent {
+        val actionIntent = Intent(this, WearAlarmReceiver::class.java).apply {
+            this.action = action
+            putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+        }
+        return PendingIntent.getBroadcast(
+            this,
+            syncId.hashCode() xor requestOffset,
+            actionIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     private fun buildNotification(label: String): Notification {
         val fullScreenIntent = Intent(this, WearAlarmFiringActivity::class.java).apply {
             putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
@@ -102,11 +100,24 @@ class WearAlarmFeedbackService : Service() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
+            .addAction(
+                R.drawable.ic_alarm,
+                getString(R.string.wear_snooze_button,  syncDurationMinutes()),
+                actionPendingIntent(WearAlarmReceiver.ACTION_NOTIFICATION_SNOOZE, 1)
+            )
+            .addAction(
+                R.drawable.ic_alarm,
+                getString(R.string.wear_dismiss),
+                actionPendingIntent(WearAlarmReceiver.ACTION_NOTIFICATION_DISMISS, 2)
+            )
             .setOngoing(true)
             .setSilent(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
+
+    private fun syncDurationMinutes(): Int =
+        WearAlarmListStore.load(this).firstOrNull { it.syncId == syncId }?.snoozeDurationMinutes ?: 10
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
@@ -137,7 +148,6 @@ class WearAlarmFeedbackService : Service() {
         const val ACTION_STOP = "com.wakesync.app.wear.STOP_FEEDBACK"
         const val EXTRA_SYNC_ID = "syncId"
         const val EXTRA_LABEL = "label"
-        private const val TAG = "WakeSyncWatch"
 
         fun start(context: android.content.Context, syncId: String, label: String) {
             val intent = Intent(context, WearAlarmFeedbackService::class.java).apply {
@@ -168,6 +178,22 @@ class WearAlarmFeedbackService : Service() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val snooze = PendingIntent.getBroadcast(
+                context, syncId.hashCode() xor 1,
+                Intent(context, WearAlarmReceiver::class.java).apply {
+                    action = WearAlarmReceiver.ACTION_NOTIFICATION_SNOOZE
+                    putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val dismiss = PendingIntent.getBroadcast(
+                context, syncId.hashCode() xor 2,
+                Intent(context, WearAlarmReceiver::class.java).apply {
+                    action = WearAlarmReceiver.ACTION_NOTIFICATION_DISMISS
+                    putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             nm.notify(
                 NOTIFICATION_ID + 1,
                 NotificationCompat.Builder(context, CHANNEL_FALLBACK)
@@ -178,7 +204,10 @@ class WearAlarmFeedbackService : Service() {
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setFullScreenIntent(open, true)
                     .setContentIntent(open)
-                    .setAutoCancel(true)
+                    .addAction(R.drawable.ic_alarm, context.getString(R.string.wear_snooze_button, 10), snooze)
+                    .addAction(R.drawable.ic_alarm, context.getString(R.string.wear_dismiss), dismiss)
+                    .setAutoCancel(false)
+                    .setOngoing(true)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .build()
             )
