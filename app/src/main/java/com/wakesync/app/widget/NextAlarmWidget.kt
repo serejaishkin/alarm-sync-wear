@@ -64,40 +64,42 @@ class NextAlarmWidget : GlanceAppWidget() {
 
             // If an alarm is actively firing, surface the firing card first.
             val firingId = AlarmService.activeAlarmId
+            var result: WidgetAlarmData? = null
             if (firingId != -1L) {
                 val alarm = ep.alarmRepository().getById(firingId)
                 if (alarm != null) {
-                    return@withContext buildFiringWidgetData(alarm)
+                    result = buildFiringWidgetData(alarm)
                 }
             }
+            if (result == null) {
+                val alarm = ep.alarmRepository().getNextAlarm()
+                if (alarm != null && alarm.nextTriggerTime > System.currentTimeMillis()) {
+                    val hideLabel = ep.preferencesManager()
+                        .getCurrentSettings()
+                        .hideAlarmLabelsOnPublicSurfaces
+                    val calc = ep.nextAlarmCalculator()
+                    val remaining = calc.formatRemaining(alarm.nextTriggerTime)
+                    val triggerInstant = Instant.ofEpochMilli(alarm.nextTriggerTime)
+                    val localTime = triggerInstant.atZone(ZoneId.systemDefault()).toLocalDateTime()
+                    val is24Hour = DateFormat.is24HourFormat(context)
+                    val timePattern = if (is24Hour) "HH:mm" else "h:mm a"
+                    val timeStr = localTime.format(DateTimeFormatter.ofPattern(timePattern))
+                    val dayStr = localTime.format(DateTimeFormatter.ofPattern("EEE"))
 
-            val alarm = ep.alarmRepository().getNextAlarm()
-
-            if (alarm != null && alarm.nextTriggerTime > System.currentTimeMillis()) {
-                val hideLabel = ep.preferencesManager()
-                    .getCurrentSettings()
-                    .hideAlarmLabelsOnPublicSurfaces
-                val calc = ep.nextAlarmCalculator()
-                val remaining = calc.formatRemaining(alarm.nextTriggerTime)
-                val triggerInstant = Instant.ofEpochMilli(alarm.nextTriggerTime)
-                val localTime = triggerInstant.atZone(ZoneId.systemDefault()).toLocalDateTime()
-                val is24Hour = DateFormat.is24HourFormat(context)
-                val timePattern = if (is24Hour) "HH:mm" else "h:mm a"
-                val timeStr = localTime.format(DateTimeFormatter.ofPattern(timePattern))
-                val dayStr = localTime.format(DateTimeFormatter.ofPattern("EEE"))
-
-                WidgetAlarmData(
-                    alarmId = alarm.id,
-                    triggerTimeMs = alarm.nextTriggerTime,
-                    timeFormatted = timeStr,
-                    dayFormatted = dayStr,
-                    remaining = remaining,
-                    label = AlarmPublicText.optionalAlarmLabel(alarm.label, hideLabel),
-                    fixedTimezoneId = alarm.fixedTimezoneId.takeIf { alarm.usesFixedTimezone }.orEmpty(),
-                    isFiring = false,
-                    snoozeDurationMinutes = alarm.snoozeDurationMinutes
-                )
-            } else null
+                    result = WidgetAlarmData(
+                        alarmId = alarm.id,
+                        triggerTimeMs = alarm.nextTriggerTime,
+                        timeFormatted = timeStr,
+                        dayFormatted = dayStr,
+                        remaining = remaining,
+                        label = AlarmPublicText.optionalAlarmLabel(alarm.label, hideLabel),
+                        fixedTimezoneId = alarm.fixedTimezoneId.takeIf { alarm.usesFixedTimezone }.orEmpty(),
+                        isFiring = false,
+                        snoozeDurationMinutes = alarm.snoozeDurationMinutes
+                    )
+                }
+            }
+            result
         } catch (_: Exception) {
             null
         }
@@ -105,7 +107,8 @@ class NextAlarmWidget : GlanceAppWidget() {
 
     private suspend fun buildFiringWidgetData(alarm: com.wakesync.app.data.model.Alarm): WidgetAlarmData {
         val now = System.currentTimeMillis()
-        val localTime = Instant.ofEpochMilli(alarm.nextTriggerTime.coerceAtLeast(now))
+        val triggerTime = maxOf(alarm.nextTriggerTime, now)
+        val localTime = Instant.ofEpochMilli(triggerTime)
             .atZone(ZoneId.systemDefault()).toLocalDateTime()
         val timePattern = "HH:mm"
         val timeStr = localTime.format(DateTimeFormatter.ofPattern(timePattern))
@@ -126,7 +129,12 @@ class NextAlarmWidget : GlanceAppWidget() {
 
     // ── firing-card actions ──────────────────────────────────────────────
 
-    private val SnoozeMinutesKey = ActionParameters.Key<Int>("widget_snooze_minutes")
+    companion object {
+        private val SnoozeMinutesKey = ActionParameters.Key<Int>("widget_snooze_minutes")
+        private val AdjustMinutesKey = ActionParameters.Key<Int>("adjust_minutes")
+    }
+
+    // ── firing-card actions ──────────────────────────────────────────────
 
     class SnoozeWidgetAction : ActionCallback {
         override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
@@ -137,7 +145,7 @@ class NextAlarmWidget : GlanceAppWidget() {
                     AlarmClockApp.AppEntryPoint::class.java
                 )
                 val alarm = ep.alarmRepository().getNextAlarm() ?: return
-                val snoozeAt = System.currentTimeMillis() + minutes * 60_000L
+                val snoozeAt = System.currentTimeMillis() + minutes.toLong() * 60_000L
                 ep.alarmScheduler().scheduleSnoozeAt(alarm, snoozeAt)
             } catch (_: Exception) {
                 // Non-fatal — widget tap should never crash
@@ -191,12 +199,10 @@ class NextAlarmWidget : GlanceAppWidget() {
 
     // ── existing adjust action ───────────────────────────────────────────
 
-    private val AdjustMinutesKey = ActionParameters.Key<Int>("adjust_minutes")
-
     class AdjustAlarmAction : ActionCallback {
         override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
             val minutes = parameters[AdjustMinutesKey] ?: return
-            val deltaMs = minutes * 60_000L
+            val deltaMs = minutes.toLong() * 60_000L
             try {
                 val ep = EntryPointAccessors.fromApplication(
                     context.applicationContext,
