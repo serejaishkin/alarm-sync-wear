@@ -42,15 +42,21 @@ class WearAlarmFeedbackService : Service() {
             ACTION_START -> {
                 syncId = intent.getStringExtra(EXTRA_SYNC_ID).orEmpty()
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
-                startForeground(NOTIFICATION_ID, buildNotification(label))
-                // Wear OS: startForeground() alone may not surface the
-                // notification as a full-screen alert. Explicitly notify
-                // through the NotificationManager so the watch displays it
-                // as a heads-up/full-screen alarm over the lock screen.
+
+                // 1. Show full-screen alarm notification directly via NotificationManager.
+                // On Wear OS, startForeground() shows a persistent "foreground service"
+                // notification in the ongoing section — it does NOT surface as a
+                // full-screen alert over the lock screen. Posting via notify() with
+                // setFullScreenIntent() is the correct path for Wear OS alarm alerts.
                 runCatching {
                     val nm = getSystemService(NotificationManager::class.java)
-                    nm.notify(NOTIFICATION_ID, buildNotification(label))
+                    nm.notify(ALARM_NOTIFICATION_ID, buildNotification(label))
                 }
+
+                // 2. Start foreground with a separate minimal notification to satisfy
+                // Android's 5-second startForeground() requirement for foreground services.
+                startForeground(FOREGROUND_NOTIFICATION_ID, buildForegroundNotification())
+
                 startFeedback()
                 // The notification posted above carries setFullScreenIntent, which
                 // is the reliable path on Wear OS: the system surfaces it over the
@@ -60,6 +66,19 @@ class WearAlarmFeedbackService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /** Builds a minimal foreground-service notification (keeps service alive, not shown as alarm alert). */
+    private fun buildForegroundNotification(): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle(getString(R.string.wear_notification_title))
+            .setContentText(getString(R.string.wear_notification_text_default))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
     }
 
     private fun startFeedback() {
@@ -129,7 +148,8 @@ class WearAlarmFeedbackService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "alarm_firing"
-        private const val NOTIFICATION_ID = 710001
+        private const val ALARM_NOTIFICATION_ID = 710001
+        private const val FOREGROUND_NOTIFICATION_ID = 710002
         private const val CHANNEL_FALLBACK = "alarm_firing_fallback"
         const val ACTION_START = "com.wakesync.app.wear.START_FEEDBACK"
         const val ACTION_STOP = "com.wakesync.app.wear.STOP_FEEDBACK"
@@ -167,7 +187,7 @@ class WearAlarmFeedbackService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             nm.notify(
-                NOTIFICATION_ID + 1,
+                ALARM_NOTIFICATION_ID + 1,
                 NotificationCompat.Builder(context, CHANNEL_FALLBACK)
                     .setSmallIcon(R.drawable.ic_alarm)
                     .setContentTitle(context.getString(R.string.wear_notification_title))
