@@ -13,7 +13,9 @@ import android.os.Build
 import android.os.IBinder
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 
 /**
  * Owns alarm audio/haptics independently from the firing Activity.
@@ -38,7 +40,10 @@ class WearAlarmFeedbackService : Service() {
             }
             ACTION_STOP -> {
                 stopFeedback()
-                getSystemService(NotificationManager::class.java)?.cancel(ALARM_NOTIFICATION_ID)
+                getSystemService(NotificationManager::class.java)?.apply {
+                    cancel(ALARM_NOTIFICATION_ID)
+                    cancel(FALLBACK_NOTIFICATION_ID)
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -51,12 +56,51 @@ class WearAlarmFeedbackService : Service() {
                 // some Wear OS builds do not launch full-screen activities from
                 // the notification used to satisfy startForeground().
                 startForeground(NOTIFICATION_ID, buildForegroundNotification())
-                getSystemService(NotificationManager::class.java)
-                    ?.notify(ALARM_NOTIFICATION_ID, buildNotification(label))
+                // Publish the alarm notification independently from the quiet FGS notification.
+                // A channel created by an older build keeps its old importance forever, so use v2.
+                postAlarmNotification(label)
                 startFeedback()
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun postAlarmNotification(label: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager == null) {
+            Log.e(TAG, "NotificationManager unavailable; syncId=$syncId")
+            return
+        }
+
+        val notificationsEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val channelImportance = if (Build.VERSION.SDK_INT >= 26) {
+            manager.getNotificationChannel(CHANNEL_ID)?.importance ?: -1
+        } else {
+            -1
+        }
+        val fullScreenAllowed = if (Build.VERSION.SDK_INT >= 34) {
+            manager.canUseFullScreenIntent()
+        } else {
+            true
+        }
+        Log.i(TAG, "Posting alarm notification: syncId=$syncId, enabled=$notificationsEnabled, " +
+            "channelImportance=$channelImportance, fullScreenAllowed=$fullScreenAllowed")
+
+        if (!notificationsEnabled) {
+            Log.e(TAG, "Notifications are disabled for WakeSync; alarm audio will continue without visual alert")
+            return
+        }
+
+        try {
+            manager.notify(ALARM_NOTIFICATION_ID, buildNotification(label))
+            Log.i(TAG, "Alarm notification posted: syncId=$syncId")
+        } catch (security: SecurityException) {
+            Log.e(TAG, "Notification permission denied while posting alarm: syncId=$syncId", security)
+        } catch (error: RuntimeException) {
+            Log.e(TAG, "Failed to post alarm notification: syncId=$syncId", error)
+            runCatching { postFallbackNotification(this, syncId, label) }
+                .onFailure { Log.e(TAG, "Fallback notification also failed: syncId=$syncId", it) }
+        }
     }
 
     /** Builds a minimal foreground-service notification (keeps service alive, not shown as alarm alert). */
@@ -183,12 +227,13 @@ class WearAlarmFeedbackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        private const val CHANNEL_ID = "alarm_firing"
+        private const val CHANNEL_ID = "alarm_firing_v2"
         private const val FOREGROUND_CHANNEL_ID = "alarm_firing_foreground"
         private const val NOTIFICATION_ID = 710001
         private const val ALARM_NOTIFICATION_ID = 710002
         private const val FALLBACK_NOTIFICATION_ID = 710003
-        private const val CHANNEL_FALLBACK = "alarm_firing_fallback"
+        private const val CHANNEL_FALLBACK = "alarm_firing_fallback_v2"
+        private const val TAG = "WearAlarmFeedback"
         const val ACTION_MUTE = "com.wakesync.app.wear.MUTE_FEEDBACK"
         const val ACTION_START = "com.wakesync.app.wear.START_FEEDBACK"
         const val ACTION_STOP = "com.wakesync.app.wear.STOP_FEEDBACK"
