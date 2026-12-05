@@ -27,7 +27,7 @@ import org.json.JSONObject
  * Handles:
  *   - MessageClient: snapshot requests (phone <-> watch) and alarm mutations
  *   - DataClient: persistent state changes (/alarms/next, /wakesync/next_alarm,
- *     /wakesync/alarm/state/*)
+ *     /wakesync/alarm/state-star)
  */
 class WearSyncListenerService : WearableListenerService() {
 

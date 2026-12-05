@@ -107,13 +107,13 @@ class NextAlarmTileService : TileService() {
     private fun MaterialScope.actionsCard(snapshot: WearAlarmSnapshot): LayoutElementBuilders.LayoutElement = LayoutElementBuilders.Column.Builder()
         .addContent(text("More alarms".layoutString, typography = BODY_MEDIUM))
         .addContent(text("Open phone app to manage all alarms".layoutString, typography = BODY_MEDIUM))
-        .addContent(text(if (snapshot.hasAlarm) "Current: ${snapshot.timeLabel.ifBlank { "scheduled" }}" else "No alarm scheduled", typography = BODY_MEDIUM))
+        .addContent(text((if (snapshot.hasAlarm) "Current: ${snapshot.timeLabel.ifBlank { "scheduled" }}" else "No alarm scheduled").layoutString, typography = BODY_MEDIUM))
         .build()
 
     private fun MaterialScope.firingCard(snapshot: WearAlarmSnapshot): LayoutElementBuilders.LayoutElement = LayoutElementBuilders.Column.Builder()
         .addContent(text("ALARM RINGING".layoutString, typography = BODY_MEDIUM))
         .addContent(text(WearAlarmText.mainTimeLabel(snapshot).layoutString, typography = BODY_LARGE))
-        .addContent(text(snapshot.label.takeIf { it.isNotBlank() } ?: "Alarm", typography = BODY_MEDIUM))
+        .addContent(text((snapshot.label.takeIf { it.isNotBlank() } ?: "Alarm").layoutString, typography = BODY_MEDIUM))
         .build()
 
     private fun MaterialScope.bottomControls(snapshot: WearAlarmSnapshot): LayoutElementBuilders.LayoutElement {

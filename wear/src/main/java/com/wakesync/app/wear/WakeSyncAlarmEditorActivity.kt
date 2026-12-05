@@ -497,12 +497,10 @@ class WakeSyncAlarmEditorActivity : Activity() {
         startActivityForResult(intent, REQUEST_RINGTONE_PICK)
     }
 
-    private const val REQUEST_RINGTONE_PICK = 1001
-
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_RINGTONE_PICK && resultCode == Activity.RESULT_OK && data != null) {
-            val uri = runCatching { data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) as Uri }.getOrNull()
+            val uri = data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             ringtoneUriValue = uri?.toString().orEmpty()
             ringtoneButton.text = ringtoneLabel(ringtoneUriValue)
         }
@@ -588,5 +586,6 @@ class WakeSyncAlarmEditorActivity : Activity() {
 
     companion object {
         const val EXTRA_SYNC_ID = "syncId"
+        private const val REQUEST_RINGTONE_PICK = 1001
     }
 }
