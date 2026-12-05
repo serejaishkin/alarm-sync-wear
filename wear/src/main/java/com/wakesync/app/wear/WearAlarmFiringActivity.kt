@@ -180,12 +180,12 @@ class WearAlarmFiringActivity : ComponentActivity() {
     }
 
     /** Physical button press on the watch mutes sound/vibration but keeps the visual alarm on screen. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
         when (keyCode) {
-            KeyEvent.KEYCODE_POWER,
-            KeyEvent.KEYCODE_BACK,
-            KeyEvent.KEYCODE_VOLUME_UP,
-            KeyEvent.KEYCODE_VOLUME_DOWN -> {
+            android.view.KeyEvent.KEYCODE_POWER,
+            android.view.KeyEvent.KEYCODE_BACK,
+            android.view.KeyEvent.KEYCODE_VOLUME_UP,
+            android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
                 WearAlarmFeedbackService.mute(this)
                 return true
             }
