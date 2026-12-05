@@ -168,8 +168,7 @@ class WearAlarmFiringActivity : ComponentActivity() {
     }
 
     /** Reads the currently-firing alarm's sync id from SharedPreferences, if any. */
-    fun activeSyncId(): String? =
-        getSharedPreferences(FIRING_PREFS, Context.MODE_PRIVATE).getString(KEY_ACTIVE_SYNC_ID, null)
+    fun activeSyncId(): String? = activeSyncId
 
     companion object {
         const val EXTRA_SYNC_ID = "syncId"
