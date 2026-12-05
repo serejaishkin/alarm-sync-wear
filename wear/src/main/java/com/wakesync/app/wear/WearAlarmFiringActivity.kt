@@ -100,9 +100,9 @@ class WearAlarmFiringActivity : ComponentActivity() {
         val remoteAction = intent.getStringExtra(EXTRA_REMOTE_ACTION)
         val action = intent.action.orEmpty()
         if (action == ACTION_REMOTE_SNOOZE || action == ACTION_REMOTE_DISMISS
-            || remoteAction == ACTION_REMOTE_SNOOZE || remoteAction == ACTION_REMOTE_DISMISS) {
+            || ACTION_REMOTE_SNOOZE == remoteAction || ACTION_REMOTE_DISMISS == remoteAction) {
             val entry = WearAlarmListStore.load(this).firstOrNull { it.syncId == syncId } ?: return
-            handleRemoteAction(if (remoteAction.isNotBlank()) remoteAction else action, entry)
+            handleRemoteAction(if (remoteAction?.isNotBlank() == true) remoteAction!! else action, entry)
             return
         }
     }
@@ -122,9 +122,9 @@ class WearAlarmFiringActivity : ComponentActivity() {
         val remoteAction = intent.getStringExtra(EXTRA_REMOTE_ACTION)
         val action = intent.action.orEmpty()
         if (action == ACTION_REMOTE_SNOOZE || action == ACTION_REMOTE_DISMISS
-            || remoteAction == ACTION_REMOTE_SNOOZE || remoteAction == ACTION_REMOTE_DISMISS) {
+            || ACTION_REMOTE_SNOOZE == remoteAction || ACTION_REMOTE_DISMISS == remoteAction) {
             val entry = WearAlarmListStore.load(this).firstOrNull { it.syncId == syncId } ?: return
-            handleRemoteAction(if (remoteAction.isNotBlank()) remoteAction else action, entry)
+            handleRemoteAction(if (remoteAction?.isNotBlank() == true) remoteAction!! else action, entry)
         }
     }
 

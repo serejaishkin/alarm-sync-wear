@@ -156,7 +156,6 @@ class WakeSyncMessageService : WearableListenerService() {
                 // from a service is blocked by Background Activity Launch on Wear OS.
                 WearAlarmFeedbackService.start(applicationContext, syncId, current.label)
             }
-            }
             "SNOOZE" -> {
                 WearAlarmFeedbackService.stop(applicationContext)
                 WearAlarmScheduler.scheduleSnooze(applicationContext, current, current.snoozeDurationMinutes)
