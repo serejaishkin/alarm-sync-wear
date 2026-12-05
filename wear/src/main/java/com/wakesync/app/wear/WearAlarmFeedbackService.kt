@@ -32,6 +32,10 @@ class WearAlarmFeedbackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_MUTE -> {
+                stopFeedback()
+                return START_NOT_STICKY
+            }
             ACTION_STOP -> {
                 stopFeedback()
                 getSystemService(NotificationManager::class.java)?.cancel(ALARM_NOTIFICATION_ID)
@@ -67,9 +71,6 @@ class WearAlarmFeedbackService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
-
-    /** True when sound/vibration should fire: DND not active, or user opted out of respecting DND. */
-    private fun shouldFeedback(): Boolean = !respectDndMode || !dndActive
 
     /** Returns true when DND / "Театр" mode is active — alarm should show visual only, no sound/vibration. */
     private fun isDndActive(): Boolean {
@@ -188,10 +189,17 @@ class WearAlarmFeedbackService : Service() {
         private const val ALARM_NOTIFICATION_ID = 710002
         private const val FALLBACK_NOTIFICATION_ID = 710003
         private const val CHANNEL_FALLBACK = "alarm_firing_fallback"
+        const val ACTION_MUTE = "com.wakesync.app.wear.MUTE_FEEDBACK"
         const val ACTION_START = "com.wakesync.app.wear.START_FEEDBACK"
         const val ACTION_STOP = "com.wakesync.app.wear.STOP_FEEDBACK"
         const val EXTRA_SYNC_ID = "syncId"
         const val EXTRA_LABEL = "label"
+
+        fun mute(context: android.content.Context) {
+            context.startService(Intent(context, WearAlarmFeedbackService::class.java).apply {
+                action = ACTION_MUTE
+            })
+        }
 
         fun start(context: android.content.Context, syncId: String, label: String) {
             val intent = Intent(context, WearAlarmFeedbackService::class.java).apply {
