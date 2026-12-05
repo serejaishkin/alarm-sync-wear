@@ -213,6 +213,7 @@ class WearAlarmFeedbackService : Service() {
         }
 
         fun stop(context: android.content.Context) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID + 1)
             context.startService(Intent(context, WearAlarmFeedbackService::class.java).apply { action = ACTION_STOP })
         }
     }
