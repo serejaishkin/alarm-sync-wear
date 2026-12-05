@@ -88,6 +88,7 @@
     <string name="wear_tile_phone_action_failed">Phone action failed</string>
     <string name="wear_tile_page">Page %d</string>
     <string name="wear_tile_ready_on_phone">Ready on phone</string>
+    <string name="wear_tile_default_label">Alarm</string>
     <string name="wear_text_open_phone_app">Open phone app</string>
     <string name="wear_text_scheduled">Scheduled</string>
     <string name="wear_comp_sync">Sync</string>

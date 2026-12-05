@@ -88,6 +88,7 @@
     <string name="wear_tile_phone_action_failed">Действие не выполнено</string>
     <string name="wear_tile_page">Страница %d</string>
     <string name="wear_tile_ready_on_phone">Готово на телефоне</string>
+    <string name="wear_tile_default_label">Будильник</string>
     <string name="wear_text_open_phone_app">Откройте приложение</string>
     <string name="wear_text_scheduled">Запланировано</string>
     <string name="wear_comp_sync">Синк</string>
