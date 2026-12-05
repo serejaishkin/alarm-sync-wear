@@ -61,18 +61,6 @@ class WearAlarmReceiver : BroadcastReceiver() {
             }
         runCatching { WakeSyncPeerController.sendMutation(context, "RINGING", syncId, null) }
 
-        val firing = Intent(context, WearAlarmFiringActivity::class.java).apply {
-            putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            )
-        }
-        runCatching { context.startActivity(firing) }
-            .onFailure { Log.e(TAG, "Failed to open firing screen for syncId=$syncId", it) }
-
         // Repeating alarms get their next occurrence immediately. Snooze owns
         // its own exact alarm and must not be replaced here.
         if (entry.repeatDays.isEmpty()) WearAlarmScheduler.markFired(context, syncId)

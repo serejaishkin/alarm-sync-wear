@@ -44,20 +44,11 @@ class WearAlarmFeedbackService : Service() {
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
                 startForeground(NOTIFICATION_ID, buildNotification(label))
                 startFeedback()
-                // Samsung Wear OS may keep a full-screen notification behind
-                // the lock screen. Launch the same alarm UI directly from
-                // this foreground service as a second path.
-                val firingIntent = Intent(this, WearAlarmFiringActivity::class.java).apply {
-                    putExtra(WearAlarmFiringActivity.EXTRA_SYNC_ID, syncId)
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    )
-                }
-                runCatching { startActivity(firingIntent) }
-                    .onFailure { Log.w(TAG, "Unable to open firing activity from feedback service", it) }
+                // The notification posted above carries setFullScreenIntent, which
+                // is the reliable path on Wear OS: the system surfaces it over the
+                // lock screen without being blocked by Background Activity Launch
+                // restrictions that would reject a direct startActivity() from a
+                // service context.
             }
         }
         return START_NOT_STICKY
