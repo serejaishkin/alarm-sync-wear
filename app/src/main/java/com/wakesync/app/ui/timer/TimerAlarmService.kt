@@ -19,6 +19,8 @@ import com.wakesync.app.MainActivity
 import com.wakesync.app.R
 import com.wakesync.app.service.AlarmAudioRouting
 import com.wakesync.app.service.AlarmService
+import com.google.android.gms.wearable.Wearable
+import org.json.JSONObject
 
 internal data class TimerAlert(val id: Int, val label: String)
 
@@ -88,6 +90,7 @@ class TimerAlarmService : Service() {
                 }
                 TimerNotifications.cancelTimer(this, id)
                 alerts.add(id, label)
+                notifyWatchTimerFinished(id, label)
                 startForegroundAlert()
                 ensureSoundPlaying()
                 scheduleAutoStop()
@@ -96,6 +99,7 @@ class TimerAlarmService : Service() {
                 val id = intent.getIntExtra(EXTRA_TIMER_ID, -1)
                 if (id > 0) {
                     alerts.remove(id)
+                    notifyWatchTimerCleared(id)
                     runCatching { TimerStore(this).remove(id) }
                     TimerNotifications.cancelFinished(this, id)
                 }
@@ -112,6 +116,7 @@ class TimerAlarmService : Service() {
                 }
                 if (id > 0) {
                     alerts.remove(id)
+                    notifyWatchTimerCleared(id)
                     TimerNotifications.cancelFinished(this, id)
                 }
                 if (restarted != null) {
@@ -219,6 +224,26 @@ class TimerAlarmService : Service() {
         ).build()
     }
 
+    private fun notifyWatchTimerFinished(timerId: Int, label: String) {
+        val payload = JSONObject().put("timerId", timerId).put("label", label).toString().toByteArray(Charsets.UTF_8)
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            nodes.forEach { node ->
+                Wearable.getMessageClient(this).sendMessage(node.id, PATH_WEAR_TIMER_FINISHED, payload)
+                    .addOnFailureListener { Log.w(TAG, "Could not notify watch about timer $timerId", it) }
+            }
+        }.addOnFailureListener { Log.w(TAG, "Could not find connected watch for timer $timerId", it) }
+    }
+
+    private fun notifyWatchTimerCleared(timerId: Int) {
+        val payload = JSONObject().put("timerId", timerId).put("action", "DISMISS").toString().toByteArray(Charsets.UTF_8)
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            nodes.forEach { node ->
+                Wearable.getMessageClient(this).sendMessage(node.id, PATH_WEAR_TIMER_CLEAR, payload)
+                    .addOnFailureListener { Log.w(TAG, "Could not clear watch timer $timerId", it) }
+            }
+        }.addOnFailureListener { Log.w(TAG, "Could not find connected watch to clear timer $timerId", it) }
+    }
+
     private fun ensureSoundPlaying() {
         if (mediaPlayer != null) return
         // Build into a local so a setDataSource/prepare failure can release
@@ -320,6 +345,8 @@ class TimerAlarmService : Service() {
         const val ACTION_DISMISS_ALL = "com.wakesync.app.action.TIMER_ALARM_DISMISS_ALL"
         const val EXTRA_TIMER_ID = "timer_id"
         const val EXTRA_LABEL = "timer_label"
+        const val PATH_WEAR_TIMER_FINISHED = "/wakesync/timer/finished"
+        const val PATH_WEAR_TIMER_CLEAR = "/wakesync/timer/clear"
 
         fun fire(context: Context, timerId: Int, label: String) {
             val intent = Intent(context, TimerAlarmService::class.java)
