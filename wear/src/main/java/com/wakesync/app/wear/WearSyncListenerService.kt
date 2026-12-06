@@ -54,6 +54,8 @@ class WearSyncListenerService : WearableListenerService() {
             WakeSyncPeerController.PATH_REQUEST_WATCH_SNAPSHOT,
             WakeSyncPeerController.PATH_REQUEST_SNAPSHOT -> WakeSyncPeerController.sendWatchSnapshot(applicationContext)
             WakeSyncPeerController.PATH_MUTATION -> applyPersistentMutation(String(messageEvent.data, Charsets.UTF_8))
+            "/wakesync/timer/finished" -> WearTimerNotifications.show(applicationContext, String(messageEvent.data, Charsets.UTF_8))
+            "/wakesync/timer/clear" -> WearTimerNotifications.clear(applicationContext, String(messageEvent.data, Charsets.UTF_8))
             else -> Log.d(TAG, "onMessageReceived: unhandled path=${messageEvent.path}")
         }
     }
