@@ -188,6 +188,7 @@ class WearAlarmFeedbackService : Service() {
                 getString(R.string.wear_dismiss),
                 actionPendingIntent(WearAlarmReceiver.ACTION_NOTIFICATION_DISMISS, 2)
             )
+            .setVibrate(ALARM_VIBRATION_PATTERN)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -203,7 +204,8 @@ class WearAlarmFeedbackService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, getString(R.string.wear_channel_name), NotificationManager.IMPORTANCE_HIGH).apply {
                     setSound(null, null)
-                    enableVibration(false)
+                    enableVibration(true)
+                    vibrationPattern = ALARM_VIBRATION_PATTERN
                     description = getString(R.string.wear_channel_description)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
@@ -227,7 +229,9 @@ class WearAlarmFeedbackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        private const val CHANNEL_ID = "alarm_firing_v2"
+        // A new ID is required because Android keeps channel settings immutable.
+        private const val CHANNEL_ID = "alarm_firing_v3"
+        private val ALARM_VIBRATION_PATTERN = longArrayOf(0, 500, 400, 500, 400, 900)
         private const val FOREGROUND_CHANNEL_ID = "alarm_firing_foreground"
         private const val NOTIFICATION_ID = 710001
         private const val ALARM_NOTIFICATION_ID = 710002
