@@ -137,13 +137,15 @@ class WearAlarmFeedbackService : Service() {
                 .build()
             it.play()
         }
-        vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 400), 0))
+        vibrator?.vibrate(VibrationEffect.createWaveform(ALARM_VIBRATION_PATTERN, 0))
+        Log.i(TAG, "Alarm feedback started: syncId=$syncId (ringtone + repeating vibration)")
     }
 
     private fun stopFeedback() {
         ringtone?.stop()
         ringtone = null
         vibrator?.cancel()
+        Log.i(TAG, "Alarm feedback stopped: syncId=$syncId")
     }
 
     private fun actionPendingIntent(action: String, requestOffset: Int): PendingIntent {
@@ -188,7 +190,6 @@ class WearAlarmFeedbackService : Service() {
                 getString(R.string.wear_dismiss),
                 actionPendingIntent(WearAlarmReceiver.ACTION_NOTIFICATION_DISMISS, 2)
             )
-            .setVibrate(ALARM_VIBRATION_PATTERN)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -204,8 +205,9 @@ class WearAlarmFeedbackService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, getString(R.string.wear_channel_name), NotificationManager.IMPORTANCE_HIGH).apply {
                     setSound(null, null)
-                    enableVibration(true)
-                    vibrationPattern = ALARM_VIBRATION_PATTERN
+                    // Repeating haptics are driven by this service alongside ringtone.
+                    // Avoid a second, overlapping one-shot notification vibration.
+                    enableVibration(false)
                     description = getString(R.string.wear_channel_description)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
