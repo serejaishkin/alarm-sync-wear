@@ -131,6 +131,14 @@ class PhoneWakeSyncListenerService : WearableListenerService() {
                         .onSuccess { Log.i(TAG, "onMessageReceived: Snapshot published to Wear") }
                 }
             }
+            PATH_TIMER_ACTION -> {
+                val payload = runCatching { JSONObject(messageEvent.data.toString(Charsets.UTF_8)) }.getOrNull()
+                val timerId = payload?.optInt("timerId", -1) ?: -1
+                if (timerId > 0) {
+                    Log.i(TAG, "onMessageReceived: dismiss timer from Wear id=$timerId")
+                    com.wakesync.app.ui.timer.TimerAlarmService.dismiss(this, timerId)
+                } else Log.w(TAG, "onMessageReceived: invalid timer action payload")
+            }
             PATH_WATCH_SNAPSHOT -> {
                 Log.i(TAG, "onMessageReceived: WATCH_SNAPSHOT")
                 scope.launch {
@@ -240,5 +248,6 @@ class PhoneWakeSyncListenerService : WearableListenerService() {
         const val PATH_UPDATE_REQUEST = "/wakesync/alarm/update_request"
         const val PATH_REQUEST_SNAPSHOT = "/wakesync/alarm/request_snapshot"
         const val PATH_WATCH_SNAPSHOT = "/wakesync/alarm/watch_snapshot"
+        const val PATH_TIMER_ACTION = "/wakesync/timer/action"
     }
 }
