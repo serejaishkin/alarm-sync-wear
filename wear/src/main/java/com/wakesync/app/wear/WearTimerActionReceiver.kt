@@ -11,8 +11,6 @@ class WearTimerActionReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra("timer_id", -1)
         if (id <= 0) return
         context.getSystemService(NotificationManager::class.java)?.cancel(id)
-        val pending = goAsync()
         WearTimerNotifications.sendDismiss(context.applicationContext, id)
-            .addOnCompleteListener { pending.finish() }
     }
 }
