@@ -33,7 +33,7 @@ internal object WearTimerNotifications {
             Intent(context, WearTimerActionReceiver::class.java).setAction(ACTION_DISMISS).putExtra("timer_id", id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(com.wakesync.app.R.drawable.ic_alarm)
+            .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle("Таймер завершён")
             .setContentText(label)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -41,7 +41,7 @@ internal object WearTimerNotifications {
             .setVibrate(longArrayOf(0, 450, 250, 450, 250, 700))
             .setOngoing(true)
             .setAutoCancel(false)
-            .addAction(com.wakesync.app.R.drawable.ic_alarm, "Отключить", dismiss)
+            .addAction(R.drawable.ic_alarm, "Отключить", dismiss)
             .build()
         manager.notify(id, notification)
     }
