@@ -107,7 +107,17 @@ class WearAlarmFiringActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent == null) return
         setIntent(intent)
-        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) finishAndRemoveTask()
+        if (intent.action == ACTION_REMOTE_SNOOZE || intent.action == ACTION_REMOTE_DISMISS) {
+            finishAndRemoveTask()
+            return
+        }
+        // singleTop can deliver a new alarm to the existing Activity. Recreate
+        // the screen so its time, label and action buttons belong to that alarm.
+        val incomingSyncId = intent.getStringExtra(EXTRA_SYNC_ID).orEmpty()
+        if (incomingSyncId.isNotBlank() && incomingSyncId != syncId) {
+            syncId = incomingSyncId
+            recreate()
+        }
     }
 
     private fun stopFeedback() = WearAlarmFeedbackService.stop(this)
