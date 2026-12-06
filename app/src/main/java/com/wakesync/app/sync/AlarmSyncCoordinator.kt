@@ -165,6 +165,23 @@ class AlarmSyncCoordinator @Inject constructor(
             return@runCatching
         }
         Log.i(TAG, "applyRemote: VERSION GATE PASSED op=${payload.operation} syncId=${payload.syncId}")
+
+        // Advance the per-alarm version watermark for transient firing actions too.
+        // Otherwise a delayed duplicate RINGING from MessageClient/DataClient can
+        // pass the gate after SNOOZE and reopen the phone firing screen.
+        if (payload.operation == AlarmSyncOperation.RINGING ||
+            payload.operation == AlarmSyncOperation.SNOOZE ||
+            payload.operation == AlarmSyncOperation.DISMISS
+        ) {
+            rememberVersion(
+                payload.syncId,
+                payload.revision,
+                payload.timestamp,
+                payload.source,
+                payload.originDeviceId
+            )
+        }
+
         when (payload.operation) {
             AlarmSyncOperation.CREATE, AlarmSyncOperation.UPDATE, AlarmSyncOperation.ENABLE, AlarmSyncOperation.DISABLE -> {
                 val incomingAlarm = if (payload.source == AlarmSyncSource.WATCH &&
