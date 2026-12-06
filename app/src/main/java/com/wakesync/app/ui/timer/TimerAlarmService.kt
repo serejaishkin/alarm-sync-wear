@@ -291,6 +291,7 @@ class TimerAlarmService : Service() {
 
     private fun dismissAllAndStop() {
         val dismissed = alerts.clear()
+        dismissed.forEach { notifyWatchTimerCleared(it.id) }
         runCatching {
             val store = TimerStore(this)
             dismissed.forEach { alert ->
