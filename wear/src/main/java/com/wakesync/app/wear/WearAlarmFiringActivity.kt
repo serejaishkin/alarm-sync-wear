@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -16,6 +17,30 @@ import androidx.activity.ComponentActivity
 /** Alarm UI on Wear OS. Audio/haptics are owned by WearAlarmFeedbackService. */
 class WearAlarmFiringActivity : ComponentActivity() {
     private var syncId: String = ""
+    private var touchDownAt: Long = 0L
+    private var lastTouchAt: Long = 0L
+    private var lastTouchDuration: Long = 0L
+    private var screenOffReceiverRegistered = false
+    private var palmDismissHandled = false
+
+    private val screenOffReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_SCREEN_OFF || palmDismissHandled) return
+            val now = SystemClock.elapsedRealtime()
+            val recentCompletedTouch = lastTouchAt > 0L &&
+                now - lastTouchAt <= PALM_GESTURE_WINDOW_MS &&
+                lastTouchDuration in PALM_MIN_TOUCH_MS..PALM_MAX_TOUCH_MS
+            val touchStillDown = touchDownAt > 0L &&
+                now - touchDownAt in PALM_MIN_TOUCH_MS..PALM_MAX_TOUCH_MS
+            if (!recentCompletedTouch && !touchStillDown) return
+
+            val entry = WearAlarmListStore.load(this@WearAlarmFiringActivity)
+                .firstOrNull { it.syncId == syncId } ?: return
+            palmDismissHandled = true
+            android.util.Log.i(TAG, "Palm-cover gesture detected; dismissing alarm syncId=$syncId")
+            dismiss(entry)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,6 +170,10 @@ class WearAlarmFiringActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!screenOffReceiverRegistered) {
+            registerReceiver(screenOffReceiver, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF))
+            screenOffReceiverRegistered = true
+        }
         if (!closeReceiverRegistered) {
             androidx.core.content.ContextCompat.registerReceiver(
                 this, closeReceiver, android.content.IntentFilter(ACTION_CLOSE_FIRING),
@@ -154,7 +183,35 @@ class WearAlarmFiringActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        if (screenOffReceiverRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            screenOffReceiverRegistered = false
+        }
+        super.onStop()
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> touchDownAt = now
+            android.view.MotionEvent.ACTION_UP,
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                if (touchDownAt > 0L) {
+                    lastTouchDuration = now - touchDownAt
+                    lastTouchAt = now
+                }
+                touchDownAt = 0L
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onDestroy() {
+        if (screenOffReceiverRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            screenOffReceiverRegistered = false
+        }
         if (closeReceiverRegistered) {
             runCatching { unregisterReceiver(closeReceiver) }
             closeReceiverRegistered = false
@@ -181,6 +238,12 @@ class WearAlarmFiringActivity : ComponentActivity() {
     fun activeSyncId(): String? = activeSyncId
 
     companion object {
+        private const val TAG = "WearAlarmFiring"
+        // Palm-cover on Wear OS produces a short touch followed by screen-off.
+        // Requiring a sustained touch avoids treating ordinary wrist-down/timeout as dismissal.
+        private const val PALM_GESTURE_WINDOW_MS = 1_500L
+        private const val PALM_MIN_TOUCH_MS = 300L
+        private const val PALM_MAX_TOUCH_MS = 2_500L
         const val EXTRA_SYNC_ID = "syncId"
         const val EXTRA_REMOTE_ACTION = "remoteAction"
         const val ACTION_REMOTE_SNOOZE = "com.wakesync.app.wear.REMOTE_SNOOZE"
