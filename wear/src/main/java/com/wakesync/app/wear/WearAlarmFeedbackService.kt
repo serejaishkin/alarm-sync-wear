@@ -11,6 +11,7 @@ import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Log
@@ -25,6 +26,7 @@ class WearAlarmFeedbackService : Service() {
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
     private var syncId: String = ""
+    private var alarmWakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -50,6 +52,7 @@ class WearAlarmFeedbackService : Service() {
             }
             ACTION_START -> {
                 syncId = intent.getStringExtra(EXTRA_SYNC_ID).orEmpty()
+                acquireAlarmWakeLock()
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
                 // Keep the service alive with a quiet FGS notification. The actual
                 // alarm alert must be a separate HIGH-importance notification:
@@ -141,10 +144,34 @@ class WearAlarmFeedbackService : Service() {
         Log.i(TAG, "Alarm feedback started: syncId=$syncId (ringtone + repeating vibration)")
     }
 
+    private fun acquireAlarmWakeLock() {
+        val powerManager = getSystemService(PowerManager::class.java) ?: return
+        val lock = alarmWakeLock ?: powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "$TAG:AlarmAudio"
+        ).also { alarmWakeLock = it }
+        if (!lock.isHeld) {
+            // Bound the lock in case the service is killed without its normal stop path.
+            lock.acquire(ALARM_WAKE_LOCK_TIMEOUT_MS)
+            Log.i(TAG, "Alarm partial WakeLock acquired: syncId=$syncId")
+        }
+    }
+
+    private fun releaseAlarmWakeLock() {
+        alarmWakeLock?.let { lock ->
+            if (lock.isHeld) {
+                runCatching { lock.release() }
+                Log.i(TAG, "Alarm partial WakeLock released: syncId=$syncId")
+            }
+        }
+        alarmWakeLock = null
+    }
+
     private fun stopFeedback() {
         ringtone?.stop()
         ringtone = null
         vibrator?.cancel()
+        releaseAlarmWakeLock()
         Log.i(TAG, "Alarm feedback stopped: syncId=$syncId")
     }
 
@@ -240,6 +267,7 @@ class WearAlarmFeedbackService : Service() {
         private const val FALLBACK_NOTIFICATION_ID = 710003
         private const val CHANNEL_FALLBACK = "alarm_firing_fallback_v2"
         private const val TAG = "WearAlarmFeedback"
+        private const val ALARM_WAKE_LOCK_TIMEOUT_MS = 30 * 60 * 1000L
         const val ACTION_MUTE = "com.wakesync.app.wear.MUTE_FEEDBACK"
         const val ACTION_START = "com.wakesync.app.wear.START_FEEDBACK"
         const val ACTION_STOP = "com.wakesync.app.wear.STOP_FEEDBACK"
