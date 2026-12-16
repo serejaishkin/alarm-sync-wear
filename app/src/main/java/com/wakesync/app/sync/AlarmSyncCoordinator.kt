@@ -399,7 +399,7 @@ class AlarmSyncCoordinator @Inject constructor(
     }
 
     private fun alarmCommandForAlarm(id: Long, action: String, scheduledAt: Long = System.currentTimeMillis()) {
-        context.startService(Intent(context, AlarmService::class.java).apply {
+        context.startForegroundService(Intent(context, AlarmService::class.java).apply {
             this.action = action
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, id)
             putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, scheduledAt)
